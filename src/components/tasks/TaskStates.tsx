@@ -1,10 +1,12 @@
 import { Button } from "@/components/ui/button";
+import { formatDayHeading } from "@/lib/tasks";
 import type { TaskView } from "@/types";
 import { Link } from "@tanstack/react-router";
 import {
   CalendarPlus,
   CircleCheckBig,
   ClipboardList,
+  Inbox,
   RotateCw,
   Sun,
   Trophy,
@@ -179,6 +181,14 @@ const EMPTY: Record<
     action: "查看今天",
     focus: false,
   },
+  inbox: {
+    icon: Inbox,
+    tone: "primary",
+    title: "没有待安排的任务",
+    body: "先记下手头的事，之后点开任务填写日期。",
+    action: "记录待办",
+    focus: true,
+  },
   all: {
     icon: ClipboardList,
     tone: "primary",
@@ -199,9 +209,11 @@ const EMPTY: Record<
 
 export function TasksEmpty({
   view,
+  day,
   onFocusAdd,
 }: {
   view: TaskView;
+  day?: string;
   onFocusAdd: () => void;
 }) {
   const e = EMPTY[view];
@@ -212,10 +224,14 @@ export function TasksEmpty({
       className="flex flex-col items-center rounded-2xl border border-dashed border-input bg-card px-6 py-12 text-center transition-theme motion-safe:animate-fade-up"
     >
       <StateIllustration tone={e.tone} icon={<Icon className="h-6 w-6" />} />
-      <h2 className="mt-4 text-xl font-semibold text-foreground">{e.title}</h2>
-      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
-        {e.body}
-      </p>
+      <h2 className="mt-4 text-xl font-semibold text-foreground">
+        {day ? `${formatDayHeading(day)} · 暂无待办` : e.title}
+      </h2>
+      {!day && (
+        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
+          {e.body}
+        </p>
+      )}
       {e.focus ? (
         <Button
           type="button"
@@ -223,7 +239,7 @@ export function TasksEmpty({
           onClick={onFocusAdd}
           className="mt-6 rounded-lg px-5 font-semibold transition-smooth hover:-translate-y-px hover:shadow-subtle active:translate-y-0 active:scale-95"
         >
-          {e.action}
+          {day ? "添加当天任务" : e.action}
         </Button>
       ) : (
         <Button

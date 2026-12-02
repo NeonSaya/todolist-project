@@ -5,7 +5,13 @@ export const TASK_TITLE_MAX_LENGTH = 200;
 export const TASK_NOTE_MAX_LENGTH = 1000;
 
 /** Views shown in the sidebar and kept in the URL as `?view=`. */
-export type TaskView = "today" | "upcoming" | "overdue" | "all" | "completed";
+export type TaskView =
+  | "today"
+  | "upcoming"
+  | "overdue"
+  | "inbox"
+  | "all"
+  | "completed";
 
 /** Form-level task fields; empty date/note are `null`. */
 export interface TaskFields {

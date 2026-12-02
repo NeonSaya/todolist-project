@@ -23,6 +23,7 @@ import { PrioritySelect } from "./PrioritySelect";
 interface QuickAddFormProps {
   view: TaskView;
   today: string;
+  selectedDay?: string;
   inputRef: RefObject<HTMLInputElement | null>;
 }
 
@@ -32,7 +33,12 @@ function defaultDateFor(view: TaskView, today: string): string | null {
   return null;
 }
 
-export function QuickAddForm({ view, today, inputRef }: QuickAddFormProps) {
+export function QuickAddForm({
+  view,
+  today,
+  selectedDay,
+  inputRef,
+}: QuickAddFormProps) {
   const createTask = useCreateTask();
   const inputId = useId();
   const noteId = useId();
@@ -43,7 +49,8 @@ export function QuickAddForm({ view, today, inputRef }: QuickAddFormProps) {
   // undefined = the user has not chosen a date; fall back to the view default.
   const [date, setDate] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const effectiveDate = date === undefined ? defaultDateFor(view, today) : date;
+  const effectiveDate =
+    date === undefined ? (selectedDay ?? defaultDateFor(view, today)) : date;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -105,7 +112,7 @@ export function QuickAddForm({ view, today, inputRef }: QuickAddFormProps) {
               setTitle(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="添加任务，按 Enter 创建…"
+            placeholder="添加任务…"
             className="h-12 min-w-0 flex-1 bg-transparent text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground"
           />
           <Link

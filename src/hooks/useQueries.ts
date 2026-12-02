@@ -1,5 +1,5 @@
 import { getTaskStore } from "@/lib/taskStore";
-import type { TaskStore } from "@/lib/taskStore/types";
+import type { TaskDateChange, TaskStore } from "@/lib/taskStore/types";
 import { todayString } from "@/lib/tasks";
 import type { TaskFields, TaskId } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +9,13 @@ const tasksKey = ["tasks"] as const;
 export function useListTasks() {
   return useQuery({
     queryKey: tasksKey,
-    queryFn: async () => (await getTaskStore()).list(todayString()),
+    queryFn: async () => {
+      const store = await getTaskStore();
+      return {
+        tasks: await store.list(todayString()),
+        canReschedule: typeof store.reschedule === "function",
+      };
+    },
   });
 }
 
@@ -38,6 +44,18 @@ export function useUpdateTask() {
     (store, { id, ...fields }: TaskFields & { id: TaskId }) =>
       store.update(id, fields),
   );
+}
+
+export function useRescheduleTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (change: TaskDateChange) => {
+      const store = await getTaskStore();
+      if (!store.reschedule) throw new Error("请在任务编辑器里调整日期");
+      return store.reschedule(change);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
+  });
 }
 
 export function useSetTaskCompleted() {

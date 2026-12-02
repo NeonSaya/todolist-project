@@ -1,10 +1,18 @@
 import type { Task, TaskFields, TaskId } from "@/types";
 
+export interface TaskDateChange {
+  id: TaskId;
+  expectedDate: TaskFields["date"];
+  date: TaskFields["date"];
+}
+
 export interface TaskStore {
   list(today: string): Promise<Task[]>;
   create(fields: TaskFields): Promise<Task>;
   createMany(fields: TaskFields[]): Promise<Task[]>;
   update(id: TaskId, fields: TaskFields): Promise<Task>;
+  /** Updates only the date of an open task when its current date matches. */
+  reschedule?(change: TaskDateChange): Promise<Task>;
   complete(id: TaskId, completed: boolean): Promise<Task>;
   remove(id: TaskId): Promise<void>;
 }

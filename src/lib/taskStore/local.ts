@@ -75,14 +75,16 @@ function newList(today?: string): TaskList {
   return list;
 }
 
+function validateDate(date: string | null, position = "") {
+  if (date !== null && !parseLocalDate(date)) {
+    throw new Error(`${position}日期「${date}」无效，应为 YYYY-MM-DD 格式`);
+  }
+}
+
 function validate(fields: TaskFields, position = ""): TaskFields {
   const title = fields.title.trim();
   if (!title) throw new Error(`${position}标题不能为空`);
-  if (fields.date !== null && !parseLocalDate(fields.date)) {
-    throw new Error(
-      `${position}日期「${fields.date}」无效，应为 YYYY-MM-DD 格式`,
-    );
-  }
+  validateDate(fields.date, position);
   return { ...fields, title };
 }
 
@@ -146,6 +148,17 @@ export const localTaskStore: TaskStore = {
   async update(id, fields) {
     const clean = validate(fields);
     return change((list) => Object.assign(findTask(list, id), clean));
+  },
+  async reschedule({ id, expectedDate, date }) {
+    validateDate(date);
+    return change((list) => {
+      const task = findTask(list, id);
+      if (task.completed || (task.date ?? null) !== expectedDate) {
+        throw new Error("任务日期或完成状态已变化，请按当前任务重新安排");
+      }
+      task.date = date;
+      return task;
+    });
   },
   async complete(id, completed) {
     return change((list) => {

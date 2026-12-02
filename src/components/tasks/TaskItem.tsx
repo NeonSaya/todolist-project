@@ -8,6 +8,7 @@ import {
 import type { Task } from "@/types";
 import { Check, NotebookPen, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { TaskScheduleActions } from "./TaskScheduleActions";
 import { PRIORITY_STYLE } from "./priorityStyles";
 
 interface TaskItemProps {
@@ -15,6 +16,7 @@ interface TaskItemProps {
   index: number;
   today: string;
   showDate: boolean;
+  showScheduleActions: boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
 }
@@ -27,6 +29,7 @@ export function TaskItem({
   index,
   today,
   showDate,
+  showScheduleActions,
   onEdit,
   onDelete,
 }: TaskItemProps) {
@@ -63,7 +66,7 @@ export function TaskItem({
 
   return (
     <div
-      className={`group relative flex items-start gap-3 overflow-hidden rounded-xl border px-3.5 py-3 transition-smooth md:px-4 ${
+      className={`group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 overflow-hidden rounded-xl border px-3.5 py-3 transition-smooth md:px-4 ${
         done
           ? "border-border bg-muted/60 shadow-none"
           : "surface-card surface-card-hover"
@@ -95,7 +98,7 @@ export function TaskItem({
         </span>
       </button>
 
-      <div className="min-w-0 flex-1 pt-px">
+      <div className="min-w-0 pt-px">
         <button
           type="button"
           onClick={() => onEdit(task)}
@@ -129,7 +132,7 @@ export function TaskItem({
             </span>
           )}
           {task.note && (
-            <span className="ml-0.5 flex min-w-0 max-w-full flex-1 items-center gap-1">
+            <span className="ml-0.5 flex min-w-0 max-w-full basis-full items-center gap-1 min-[360px]:flex-1">
               <NotebookPen className="h-3 w-3 shrink-0" aria-hidden />
               <span className="line-clamp-1 break-all">{task.note}</span>
             </span>
@@ -157,6 +160,10 @@ export function TaskItem({
           <Trash2 className="h-4 w-4 md:h-3.5 md:w-3.5" aria-hidden />
         </button>
       </div>
+
+      {showScheduleActions && !done && (
+        <TaskScheduleActions task={task} today={today} />
+      )}
     </div>
   );
 }

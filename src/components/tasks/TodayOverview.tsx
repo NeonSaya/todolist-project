@@ -6,7 +6,6 @@ import {
   formatDateChip,
   spotlightTask,
   todayProgress,
-  viewCounts,
 } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { Check, Crosshair, Sparkles } from "lucide-react";
@@ -16,6 +15,7 @@ import { PRIORITY_STYLE } from "./priorityStyles";
 interface TodayOverviewProps {
   tasks: Task[];
   today: string;
+  counts: { today: number; overdue: number };
   onEdit: (task: Task) => void;
 }
 
@@ -25,7 +25,7 @@ const CIRC = 2 * Math.PI * RADIUS;
 function ProgressRing({ percent, done }: { percent: number; done: boolean }) {
   return (
     <div
-      className="relative h-[72px] w-[72px] shrink-0 md:h-20 md:w-20"
+      className="relative size-16 shrink-0 min-[360px]:size-[72px] md:size-20"
       role="img"
       aria-label={`今日完成进度 ${percent}%`}
       data-ocid="tasks.overview.progress"
@@ -85,15 +85,17 @@ function Stat({
 }) {
   return (
     <div data-ocid={ocid} className="min-w-0">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1 flex items-baseline gap-1">
+      <dt className="whitespace-nowrap text-xs font-medium text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="mt-1 flex flex-wrap items-baseline gap-x-1">
         <span
           className={`tabular font-display text-3xl font-bold leading-none tracking-tight md:text-[2.25rem] ${tone}`}
         >
           {value}
         </span>
         {sub && (
-          <span className="tabular text-sm font-medium text-muted-foreground">
+          <span className="tabular whitespace-nowrap text-sm font-medium text-muted-foreground">
             {sub}
           </span>
         )}
@@ -102,9 +104,13 @@ function Stat({
   );
 }
 
-export function TodayOverview({ tasks, today, onEdit }: TodayOverviewProps) {
+export function TodayOverview({
+  tasks,
+  today,
+  counts,
+  onEdit,
+}: TodayOverviewProps) {
   const progress = todayProgress(tasks, today);
-  const counts = viewCounts(tasks, today);
   const spotlight = spotlightTask(tasks, today);
   const setCompleted = useSetTaskCompleted();
   const allDone = progress.total > 0 && progress.completed === progress.total;
@@ -122,8 +128,8 @@ export function TodayOverview({ tasks, today, onEdit }: TodayOverviewProps) {
       aria-label="今日概览"
       className="surface-glass transition-theme overflow-hidden motion-safe:animate-fade-up"
     >
-      <div className="flex items-center gap-4 px-5 py-5 md:gap-6 md:px-6">
-        <dl className="grid min-w-0 flex-1 grid-cols-3 gap-3 md:gap-6">
+      <div className="flex items-center gap-3 px-3.5 py-5 min-[360px]:gap-4 min-[360px]:px-5 md:gap-6 md:px-6">
+        <dl className="grid min-w-0 flex-1 grid-cols-[auto_1fr_auto] gap-2 min-[360px]:grid-cols-3 min-[360px]:gap-3 md:gap-6">
           <Stat
             label="今日剩余"
             value={counts.today}
@@ -146,7 +152,7 @@ export function TodayOverview({ tasks, today, onEdit }: TodayOverviewProps) {
             ocid="tasks.overview.overdue"
           />
         </dl>
-        <div className="flex shrink-0 items-center gap-3 border-l border-border pl-4 md:pl-6">
+        <div className="flex shrink-0 items-center gap-3 border-l border-border pl-3 min-[360px]:pl-4 md:pl-6">
           <ProgressRing percent={progress.percent} done={allDone} />
           <p className="hidden max-w-[8.5rem] text-xs leading-relaxed text-muted-foreground lg:block">
             {allDone && (

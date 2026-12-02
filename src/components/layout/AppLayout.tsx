@@ -7,7 +7,8 @@ import { MobileBottomNav, MobileHeader } from "./MobileNav";
 import { Sidebar } from "./Sidebar";
 
 export function AppLayout() {
-  const { data: tasks } = useListTasks();
+  const { data: list } = useListTasks();
+  const tasks = list?.tasks;
   const today = useToday();
   const counts = useMemo(() => viewCounts(tasks ?? [], today), [tasks, today]);
 

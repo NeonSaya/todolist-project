@@ -13,6 +13,7 @@ interface TaskListProps {
   tasks: Task[];
   view: TaskView;
   today: string;
+  showScheduleActions: boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
 }
@@ -74,6 +75,7 @@ export function TaskList({
   tasks,
   view,
   today,
+  showScheduleActions,
   onEdit,
   onDelete,
 }: TaskListProps) {
@@ -143,6 +145,7 @@ export function TaskList({
                       index={position}
                       today={today}
                       showDate={view !== "upcoming" && view !== "today"}
+                      showScheduleActions={showScheduleActions}
                       onEdit={onEdit}
                       onDelete={onDelete}
                     />

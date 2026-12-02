@@ -9,6 +9,7 @@ export const TASK_VIEWS: readonly TaskView[] = [
   "today",
   "upcoming",
   "overdue",
+  "inbox",
   "all",
   "completed",
 ];
@@ -17,6 +18,7 @@ export const VIEW_LABELS: Record<TaskView, string> = {
   today: "今天",
   upcoming: "即将到来",
   overdue: "已逾期",
+  inbox: "待安排",
   all: "全部",
   completed: "已完成",
 };
@@ -25,6 +27,7 @@ export const VIEW_DESCRIPTIONS: Record<TaskView, string> = {
   today: "专注今天要完成的事",
   upcoming: "按日期提前规划接下来的安排",
   overdue: "过了日期还没完成的任务",
+  inbox: "还没定日期的待办，按优先级排列",
   all: "所有任务，按日期与优先级排列",
   completed: "已经完成的任务记录",
 };
@@ -67,6 +70,11 @@ export function timestampToDate(timestamp: bigint): Date | null {
 }
 
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+export function formatWeekday(dateStr: string): string {
+  const date = parseLocalDate(dateStr);
+  return date ? WEEKDAYS[date.getDay()] : "";
+}
 
 /** "11月22日 周日" */
 export function formatDayHeading(dateStr: string): string {
@@ -208,6 +216,8 @@ export function filterTasksByView(
       return sortTasks(
         tasks.filter((t) => !t.completed && !!t.date && t.date < today),
       );
+    case "inbox":
+      return sortTasks(tasks.filter((t) => !t.completed && !t.date));
     case "all":
       return openThenDone(tasks);
     case "completed":
@@ -242,6 +252,7 @@ export function viewCounts(
     today: 0,
     upcoming: 0,
     overdue: 0,
+    inbox: 0,
     all: 0,
     completed: 0,
   };
@@ -251,8 +262,8 @@ export function viewCounts(
       continue;
     }
     counts.all += 1;
-    if (!t.date) continue;
-    if (t.date === today) counts.today += 1;
+    if (!t.date) counts.inbox += 1;
+    else if (t.date === today) counts.today += 1;
     else if (t.date > today) counts.upcoming += 1;
     else counts.overdue += 1;
   }

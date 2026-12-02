@@ -11,17 +11,24 @@ import {
   parseLocalDate,
 } from "@/lib/tasks";
 import { CalendarDays, ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactElement, useId, useState } from "react";
 
 interface DateFieldProps {
   value: string | null;
   onChange: (value: string | null) => void;
   today: string;
   ocid: string;
+  trigger?: ReactElement;
 }
 
 /** Date chip that opens quick choices plus a precise date input. */
-export function DateField({ value, onChange, today, ocid }: DateFieldProps) {
+export function DateField({
+  value,
+  onChange,
+  today,
+  ocid,
+  trigger,
+}: DateFieldProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const inputId = useId();
@@ -55,26 +62,30 @@ export function DateField({ value, onChange, today, ocid }: DateFieldProps) {
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-ocid={`${ocid}.open_modal_button`}
-          aria-label={`日期：${value ? formatDayHeading(value) : "无日期"}`}
-          className={`focus-ring inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-smooth hover:shadow-xs active:scale-95 ${
-            value
-              ? datePillClass(value, today)
-              : "bg-secondary text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-          <span className="tabular">
-            {value ? formatDateChip(value, today) : "无日期"}
-          </span>
-          <ChevronDown className="h-3 w-3 opacity-60" aria-hidden />
-        </button>
+        {trigger ?? (
+          <button
+            type="button"
+            data-ocid={`${ocid}.open_modal_button`}
+            aria-label={`日期：${value ? formatDayHeading(value) : "无日期"}`}
+            className={`focus-ring inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-smooth hover:shadow-xs active:scale-95 ${
+              value
+                ? datePillClass(value, today)
+                : "bg-secondary text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+            <span className="tabular">
+              {value ? formatDateChip(value, today) : "无日期"}
+            </span>
+            <ChevronDown className="h-3 w-3 opacity-60" aria-hidden />
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         data-ocid={`${ocid}.popover`}
+        aria-label="选择日期"
         align="end"
+        collisionPadding={12}
         className="w-64 rounded-2xl border-border p-3 shadow-float"
       >
         <p className="px-1 pb-2 text-xs font-medium tracking-wider text-muted-foreground">

@@ -140,3 +140,98 @@ test("本地写入失败后保留表单，重试只创建一次", async ({ page 
   await submit.click();
   await expect(taskButton(page, "续借图书")).toHaveCount(1);
 });
+
+test("待安排只收纳未完成的无日期任务，定日期后移入日程", async ({ page }) => {
+  await page.clock.setFixedTime(SUNDAY);
+  await page.goto("/?view=all");
+  await addTask(page, "预约车辆保养");
+  await addTask(page, "查完停水通知");
+  await page.getByRole("button", { name: "标记为完成：查完停水通知" }).click();
+  await expect(
+    page.getByRole("button", { name: "标记为未完成：查完停水通知" }),
+  ).toBeVisible();
+
+  await page.getByTestId("nav.view.today.link").click();
+  const inbox = page.getByTestId("tasks.header.inbox.link");
+  await expect(inbox).toContainText("1");
+  await inbox.click();
+  await expect(
+    page.getByRole("heading", { name: "待安排", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await expect(
+    page.getByTestId("tasks.add.date.open_modal_button"),
+  ).toHaveAttribute("aria-label", "日期：无日期");
+
+  await taskButton(page, "预约车辆保养").click();
+  const edit = page.getByRole("dialog", { name: "编辑任务" });
+  await edit.getByTestId("tasks.edit.date.open_modal_button").click();
+  await page.getByRole("button", { name: /^明天/ }).click();
+  await edit.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "没有待安排的任务" }),
+  ).toBeVisible();
+
+  await page.getByTestId("nav.view.upcoming.link").click();
+  await page.getByRole("link", { name: "11月23日 周一，2 项待办" }).click();
+  await expect(taskButton(page, "预约车辆保养")).toBeVisible();
+});
+
+test("七天日程可以按天查看、添加，重新打开保留所选日期", async ({ page }) => {
+  await page.clock.setFixedTime(SUNDAY);
+  await page.goto("/?view=upcoming");
+  const schedule = page.getByRole("navigation", { name: "按日期查看" });
+  const all = schedule.getByRole("link", { name: /^全部日期/ });
+  const tuesday = schedule.getByRole("link", { name: /^11月24日 周二/ });
+  await expect(schedule.getByRole("link")).toHaveCount(8);
+  await page.getByTestId("tasks.add.date.open_modal_button").click();
+  await page.getByTestId("tasks.add.date.input").fill("2026-12-05");
+  await page.getByRole("button", { name: "应用日期" }).click();
+  await addTask(page, "预订十二月的车票");
+  await expect(taskButton(page, "预订十二月的车票")).toBeVisible();
+
+  await tuesday.press("Enter");
+  await expect(tuesday).toHaveAttribute("aria-current", /^(page|true)$/);
+  await expect(all).not.toHaveAttribute("aria-current");
+  await expect(
+    page.getByRole("heading", { name: "11月24日 周二 · 暂无待办" }),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId("tasks.add.date.open_modal_button"),
+  ).toHaveAttribute("aria-label", "日期：11月24日 周二");
+  await page.getByRole("button", { name: "添加当天任务" }).click();
+  await expect(page.getByRole("textbox", { name: "新任务标题" })).toBeFocused();
+  await addTask(page, "取洗好的外套");
+  await expect(tuesday).toHaveAccessibleName("11月24日 周二，1 项待办");
+  await expect(taskButton(page, "预订十二月的车票")).toHaveCount(0);
+  await page.reload();
+  await expect(tuesday).toHaveAttribute("aria-current", /^(page|true)$/);
+  await expect(taskButton(page, "取洗好的外套")).toBeVisible();
+
+  await all.click();
+  await expect(all).toHaveAttribute("aria-current", /^(page|true)$/);
+  await expect(taskButton(page, "预订十二月的车票")).toBeVisible();
+  await page.goBack();
+  await expect(tuesday).toHaveAttribute("aria-current", /^(page|true)$/);
+  await expect(taskButton(page, "预订十二月的车票")).toHaveCount(0);
+});
+
+test("日程跨过午夜后滚动到未来七天，过期的筛选回到全部日期", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-11-22T23:59:30+08:00") });
+  await page.goto("/?view=upcoming&day=2026-11-23");
+  const schedule = page.getByRole("navigation", { name: "按日期查看" });
+  const monday = schedule.getByRole("link", { name: /^11月23日 周一/ });
+  await expect(monday).toHaveAttribute("aria-current", /^(page|true)$/);
+  await expect(taskButton(page, "预约牙医复诊")).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(monday).toHaveCount(0);
+  await expect(
+    schedule.getByRole("link", { name: /^全部日期/ }),
+  ).toHaveAttribute("aria-current", /^(page|true)$/);
+  await expect(taskButton(page, "预约牙医复诊")).toHaveCount(0);
+  await expect(
+    page.getByTestId("tasks.add.date.open_modal_button"),
+  ).toHaveAttribute("aria-label", "日期：11月24日 周二");
+});

@@ -1,6 +1,6 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Toaster } from "@/components/ui/sonner";
-import { isTaskView } from "@/lib/tasks";
+import { isTaskView, parseLocalDate } from "@/lib/tasks";
 import SettingsPage from "@/pages/SettingsPage";
 import SmartAddPage from "@/pages/SmartAddPage";
 import TasksPage from "@/pages/TasksPage";
@@ -19,12 +19,22 @@ const rootRoute = createRootRoute({ component: AppLayout });
 const tasksRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  validateSearch: (search: Record<string, unknown>): { view: TaskView } => ({
-    view: isTaskView(search.view) ? search.view : "today",
-  }),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { view: TaskView; day?: string } => {
+    const view = isTaskView(search.view) ? search.view : "today";
+    if (
+      view === "upcoming" &&
+      typeof search.day === "string" &&
+      parseLocalDate(search.day)
+    ) {
+      return { view, day: search.day };
+    }
+    return { view };
+  },
   component: function TasksRouteView() {
-    const { view } = tasksRoute.useSearch();
-    return <TasksPage view={view} />;
+    const { view, day } = tasksRoute.useSearch();
+    return <TasksPage view={view} day={day} />;
   },
 });
 

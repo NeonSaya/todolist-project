@@ -13,13 +13,13 @@ import { Brand } from "./Brand";
 import { useNavState } from "./navState";
 import { VIEW_ICONS } from "./viewIcons";
 
-const SHORT_LABELS: Record<TaskView, string> = {
+const SHORT_LABELS = {
   today: "今天",
   upcoming: "即将",
   overdue: "逾期",
-  all: "全部",
-  completed: "已完成",
 };
+
+const MORE_VIEWS = ["inbox", "all", "completed"] as const;
 
 const tabBase =
   "focus-ring flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-smooth active:scale-95";
@@ -48,7 +48,10 @@ export function MobileHeader() {
   );
 }
 
-function TabLink({ view, count }: { view: TaskView; count: number }) {
+function TabLink({
+  view,
+  count,
+}: { view: keyof typeof SHORT_LABELS; count: number }) {
   const { activeView } = useNavState();
   const Icon = VIEW_ICONS[view];
   const active = activeView === view;
@@ -91,8 +94,7 @@ export function MobileBottomNav({
 }: { counts: Record<TaskView, number> }) {
   const { activeView, onSmartAdd, onSettings } = useNavState();
   const moreActive =
-    activeView === "all" || activeView === "completed" || onSettings;
-  const moreItems: TaskView[] = ["all", "completed"];
+    onSettings || MORE_VIEWS.some((view) => view === activeView);
 
   return (
     <nav
@@ -143,7 +145,7 @@ export function MobileBottomNav({
           sideOffset={10}
           className="w-48 rounded-xl p-1.5 shadow-float"
         >
-          {moreItems.map((view) => {
+          {MORE_VIEWS.map((view) => {
             const Icon = VIEW_ICONS[view];
             const active = activeView === view;
             return (
