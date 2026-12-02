@@ -37,7 +37,7 @@ export function MobileHeader() {
         <Link
           to="/settings"
           data-ocid="nav.settings_mobile.link"
-          aria-label="AI 设置"
+          aria-label="设置"
           aria-current={onSettings ? "page" : undefined}
           className={`focus-ring inline-flex h-11 w-11 items-center justify-center rounded-xl transition-smooth hover:bg-secondary hover:text-foreground active:scale-95 ${onSettings ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground"}`}
         >
@@ -179,7 +179,7 @@ export function MobileBottomNav({
               className={`flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 ${onSettings ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : ""}`}
             >
               <Settings2 className="h-4 w-4 text-accent" aria-hidden />
-              <span>AI 设置</span>
+              <span>设置</span>
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>

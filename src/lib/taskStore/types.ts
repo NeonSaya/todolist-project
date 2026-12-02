@@ -1,9 +1,15 @@
+import type { BackedUpTask } from "@/lib/taskBackup";
 import type { Task, TaskFields, TaskId } from "@/types";
 
 export interface TaskDateChange {
   id: TaskId;
   expectedDate: TaskFields["date"];
   date: TaskFields["date"];
+}
+
+export interface TaskBackupRestore {
+  tasks: readonly BackedUpTask[];
+  expectedTasks: readonly Task[];
 }
 
 export interface TaskStore {
@@ -13,6 +19,7 @@ export interface TaskStore {
   update(id: TaskId, fields: TaskFields): Promise<Task>;
   /** Updates only the date of an open task when its current date matches. */
   reschedule?(change: TaskDateChange): Promise<Task>;
+  restoreBackup?(backup: TaskBackupRestore): Promise<void>;
   complete(id: TaskId, completed: boolean): Promise<Task>;
   remove(id: TaskId): Promise<void>;
 }

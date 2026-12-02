@@ -121,6 +121,19 @@ function findTask(list: TaskList, id: Task["id"]): Task {
   return task;
 }
 
+function sameTask(task: Task, expected: Task): boolean {
+  return (
+    task.id === expected.id &&
+    task.title === expected.title &&
+    task.priority === expected.priority &&
+    task.date === expected.date &&
+    task.note === expected.note &&
+    task.completed === expected.completed &&
+    task.createdAt === expected.createdAt &&
+    task.completedAt === expected.completedAt
+  );
+}
+
 export const localTaskStore: TaskStore = {
   async list(today) {
     try {
@@ -158,6 +171,18 @@ export const localTaskStore: TaskStore = {
       }
       task.date = date;
       return task;
+    });
+  },
+  async restoreBackup({ tasks, expectedTasks }) {
+    await change((list) => {
+      if (
+        list.tasks.length !== expectedTasks.length ||
+        !list.tasks.every((task, index) => sameTask(task, expectedTasks[index]))
+      ) {
+        throw new Error("当前清单有新改动，请核对后再确认恢复");
+      }
+      // Fresh IDs keep actions from other windows tied to the old tasks.
+      list.tasks = tasks.map((task) => ({ ...task, id: list.nextId++ }));
     });
   },
   async complete(id, completed) {

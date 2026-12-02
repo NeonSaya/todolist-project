@@ -100,30 +100,29 @@ export function Sidebar({ counts }: { counts: Record<TaskView, number> }) {
             aria-hidden
           />
         </Link>
+      </div>
 
+      <div className="mt-auto space-y-3 border-t border-sidebar-border pt-4">
         <Link
           to="/settings"
           data-ocid="nav.settings.link"
           aria-current={onSettings ? "page" : undefined}
-          className={`${navItem(onSettings)} mt-2`}
+          className={navItem(onSettings)}
         >
           <ActiveBar active={onSettings} />
           <Settings2
             className={`h-4 w-4 shrink-0 transition-smooth ${onSettings ? "text-primary" : "text-muted-foreground group-hover:text-foreground"}`}
             aria-hidden
           />
-          <span>AI 设置</span>
+          <span>设置</span>
           <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
             <span
               aria-hidden
               className={`h-1.5 w-1.5 rounded-full ${isConfigured ? "bg-success" : "bg-warning"}`}
             />
-            {isConfigured ? "已配置" : "未配置"}
+            {isConfigured ? "AI 就绪" : "AI 未配置"}
           </span>
         </Link>
-      </div>
-
-      <div className="mt-auto space-y-3 border-t border-sidebar-border pt-4">
         <ThemeSwitch ocid="nav.theme" />
         <p className="flex items-center gap-1.5 px-1 text-[11px] leading-relaxed text-muted-foreground">
           <Lock className="h-3 w-3 shrink-0" aria-hidden />

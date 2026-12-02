@@ -47,7 +47,12 @@ const smartAddRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  component: SettingsPage,
+  validateSearch: (search: Record<string, unknown>): { section?: "backup" } =>
+    search.section === "backup" ? { section: "backup" } : {},
+  component: function SettingsRouteView() {
+    const { section } = settingsRoute.useSearch();
+    return <SettingsPage section={section} />;
+  },
 });
 
 const router = createRouter({

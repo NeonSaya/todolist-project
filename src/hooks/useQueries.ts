@@ -1,5 +1,9 @@
 import { getTaskStore } from "@/lib/taskStore";
-import type { TaskDateChange, TaskStore } from "@/lib/taskStore/types";
+import type {
+  TaskBackupRestore,
+  TaskDateChange,
+  TaskStore,
+} from "@/lib/taskStore/types";
 import { todayString } from "@/lib/tasks";
 import type { TaskFields, TaskId } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,6 +18,7 @@ export function useListTasks() {
       return {
         tasks: await store.list(todayString()),
         canReschedule: typeof store.reschedule === "function",
+        canBackUp: typeof store.restoreBackup === "function",
       };
     },
   });
@@ -53,6 +58,18 @@ export function useRescheduleTask() {
       const store = await getTaskStore();
       if (!store.reschedule) throw new Error("请在任务编辑器里调整日期");
       return store.reschedule(change);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
+  });
+}
+
+export function useRestoreTaskBackup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (backup: TaskBackupRestore) => {
+      const store = await getTaskStore();
+      if (!store.restoreBackup) throw new Error("请选择本地任务清单恢复备份");
+      await store.restoreBackup(backup);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
   });
