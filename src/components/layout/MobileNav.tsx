@@ -8,7 +8,7 @@ import {
 import { VIEW_LABELS } from "@/lib/tasks";
 import type { TaskView } from "@/types";
 import { Link } from "@tanstack/react-router";
-import { Ellipsis, Settings2, Sparkles } from "lucide-react";
+import { Ellipsis, Search, Settings2, Sparkles } from "lucide-react";
 import { Brand } from "./Brand";
 import { useNavState } from "./navState";
 import { VIEW_ICONS } from "./viewIcons";
@@ -27,12 +27,22 @@ const tabBase =
 const tile = (active: boolean) =>
   `relative inline-flex h-7 w-12 items-center justify-center rounded-full transition-smooth ${active ? "bg-sidebar-accent" : ""}`;
 
-export function MobileHeader() {
+export function MobileHeader({ onSearch }: { onSearch: () => void }) {
   const { onSettings } = useNavState();
   return (
     <header className="surface-bar sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-border px-4 transition-theme md:hidden">
       <Brand compact />
       <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          aria-label="搜索任务"
+          aria-haspopup="dialog"
+          data-ocid="nav.search_mobile.button"
+          onClick={onSearch}
+          className="focus-ring inline-flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-smooth hover:bg-secondary hover:text-foreground motion-safe:active:scale-95"
+        >
+          <Search className="size-[18px]" aria-hidden />
+        </button>
         <ThemeMenuButton ocid="nav.theme_mobile" />
         <Link
           to="/settings"

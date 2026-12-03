@@ -3,7 +3,7 @@ import { useAiConfig } from "@/lib/aiConfig";
 import { TASK_VIEWS, VIEW_LABELS } from "@/lib/tasks";
 import type { TaskView } from "@/types";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Lock, Settings2, Sparkles } from "lucide-react";
+import { ArrowUpRight, Lock, Search, Settings2, Sparkles } from "lucide-react";
 import { Brand } from "./Brand";
 import { CountBadge, useNavState } from "./navState";
 import { VIEW_ICONS } from "./viewIcons";
@@ -32,9 +32,13 @@ function SectionLabel({ children }: { children: string }) {
   );
 }
 
-export function Sidebar({ counts }: { counts: Record<TaskView, number> }) {
+export function Sidebar({
+  counts,
+  onSearch,
+}: { counts: Record<TaskView, number>; onSearch: () => void }) {
   const { activeView, onSmartAdd, onSettings } = useNavState();
   const { isConfigured } = useAiConfig();
+  const searchShortcut = navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K";
 
   return (
     <aside
@@ -45,7 +49,25 @@ export function Sidebar({ counts }: { counts: Record<TaskView, number> }) {
         <Brand />
       </div>
 
-      <nav aria-label="任务视图" className="mt-8 flex flex-col gap-0.5">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K Meta+K"
+        data-ocid="nav.search.button"
+        onClick={onSearch}
+        className="focus-ring mt-6 flex h-11 shrink-0 items-center gap-2.5 rounded-xl border border-sidebar-border bg-card px-3 text-left text-sm font-medium text-muted-foreground transition-smooth hover:border-primary/30 hover:text-foreground motion-safe:active:scale-[0.98]"
+      >
+        <Search className="size-4 shrink-0 text-primary" aria-hidden />
+        搜索任务
+        <kbd
+          aria-hidden
+          className="ml-auto whitespace-nowrap rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+        >
+          {searchShortcut}
+        </kbd>
+      </button>
+
+      <nav aria-label="任务视图" className="mt-5 flex flex-col gap-0.5">
         <SectionLabel>视图</SectionLabel>
         {TASK_VIEWS.map((view) => {
           const Icon = VIEW_ICONS[view];

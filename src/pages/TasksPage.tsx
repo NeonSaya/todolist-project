@@ -1,5 +1,3 @@
-import { DeleteTaskDialog } from "@/components/tasks/DeleteTaskDialog";
-import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
 import { QuickAddForm } from "@/components/tasks/QuickAddForm";
 import { TaskList } from "@/components/tasks/TaskList";
 import {
@@ -9,6 +7,7 @@ import {
 } from "@/components/tasks/TaskStates";
 import { TodayOverview } from "@/components/tasks/TodayOverview";
 import { UpcomingSchedule } from "@/components/tasks/UpcomingSchedule";
+import { useTaskActions } from "@/components/tasks/taskActions";
 import { useListTasks } from "@/hooks/useQueries";
 import { useToday } from "@/hooks/useToday";
 import {
@@ -19,11 +18,11 @@ import {
   formatDayHeading,
   viewCounts,
 } from "@/lib/tasks";
-import type { Task, TaskView } from "@/types";
+import type { TaskView } from "@/types";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Inbox } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 
 function PageHeader({
   view,
@@ -110,8 +109,7 @@ export default function TasksPage({
   const today = useToday();
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [editing, setEditing] = useState<Task | null>(null);
-  const [deleting, setDeleting] = useState<Task | null>(null);
+  const { edit, remove } = useTaskActions();
 
   const viewTasks = useMemo(
     () => filterTasksByView(tasks ?? [], view, today),
@@ -170,7 +168,7 @@ export default function TasksPage({
           tasks={tasks}
           today={today}
           counts={todayCounts}
-          onEdit={setEditing}
+          onEdit={edit}
         />
       )}
       {view === "upcoming" && (
@@ -205,22 +203,11 @@ export default function TasksPage({
             showScheduleActions={Boolean(
               canReschedule && (view === "overdue" || view === "inbox"),
             )}
-            onEdit={setEditing}
-            onDelete={setDeleting}
+            onEdit={edit}
+            onDelete={remove}
           />
         )}
       </section>
-
-      <EditTaskDialog
-        task={editing}
-        today={today}
-        onClose={() => setEditing(null)}
-        onRequestDelete={(task) => {
-          setEditing(null);
-          setDeleting(task);
-        }}
-      />
-      <DeleteTaskDialog task={deleting} onClose={() => setDeleting(null)} />
     </section>
   );
 }

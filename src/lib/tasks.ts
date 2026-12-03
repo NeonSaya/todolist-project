@@ -199,6 +199,27 @@ function openThenDone(tasks: Task[]): Task[] {
   ];
 }
 
+const normalizeSearch = (text: string) => text.normalize("NFKC").toLowerCase();
+
+export function searchTasks(tasks: readonly Task[], query: string): Task[] {
+  const normalized = normalizeSearch(query).trim();
+  if (!normalized) return [];
+
+  const terms = normalized.split(/\s+/);
+  const titleMatches: Task[] = [];
+  const noteMatches: Task[] = [];
+  for (const task of tasks) {
+    const title = normalizeSearch(task.title);
+    if (terms.every((term) => title.includes(term))) {
+      titleMatches.push(task);
+    } else if (task.note) {
+      const text = `${title} ${normalizeSearch(task.note)}`;
+      if (terms.every((term) => text.includes(term))) noteMatches.push(task);
+    }
+  }
+  return [...openThenDone(titleMatches), ...openThenDone(noteMatches)];
+}
+
 export function filterTasksByView(
   tasks: Task[],
   view: TaskView,
