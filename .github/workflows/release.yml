@@ -33,6 +33,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check application code
+        run: |
+          pnpm typecheck
+          pnpm check
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install chromium --only-shell
+
+      - name: Test task workflows
+        run: pnpm test
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -49,13 +60,14 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "拾序 v__VERSION__"
           releaseBody: |
-            拾序 Windows 独立版 v__VERSION__。
+            拾序 v__VERSION__ 把任务查找、排期和备份接进了日常工作流程。
 
-            - AI 设置可切换 OpenAI Responses、Anthropic Messages 和 OpenAI Chat Completions
-            - 新配置默认使用 OpenAI Chat Completions，旧配置无需重新填写
-            - 智能添加兼容 DeepSeek 的 Responses 与 Anthropic 接口
+            - 搜索标题和备注，快速找回待办或已完成的任务。桌面用 `Ctrl + K` 打开搜索。
+            - 「待安排」收纳没定日期的待办。「即将到来」显示未来七天的任务数，选中日期即可添加当天的任务。
+            - 逾期和待安排的任务可以快捷改期，保存后可撤销。
+            - 在「设置 → 任务备份」导出或恢复 JSON 清单，可在 Windows 桌面版和本地网页版之间迁移。
 
-            下载 `Shixu_*_x64-setup.exe`，双击安装后从开始菜单打开。安装包目前未做代码签名，Windows SmartScreen 可能提示；可选择“更多信息”后继续运行。系统缺少 WebView2 时，安装程序会联网下载运行时。
+            下载 `Shixu_*_x64-setup.exe`，双击安装后从开始菜单打开。系统缺少 WebView2 时，安装程序会联网下载运行时。安装包尚未签名，Windows 可能会弹出 SmartScreen 提示。
           releaseDraft: false
           prerelease: false
           tauriScript: pnpm desktop
