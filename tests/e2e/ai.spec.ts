@@ -79,6 +79,11 @@ test("未配置时引导到 AI 设置，拒绝无效地址并记住有效配置"
   );
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByText("智能添加已就绪")).toBeVisible();
+  await page.getByTestId("nav.smart_add.link").click();
+  await expect(page.getByTestId("smart_add.textarea")).toHaveValue(
+    "明天检查消防设备",
+  );
+  await page.getByTestId("nav.settings.link").click();
   await page.reload();
   await expect(page.getByLabel("Base URL")).toHaveValue(
     `${baseURL}/fake/v1?api-version=test`,

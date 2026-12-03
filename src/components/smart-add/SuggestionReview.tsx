@@ -1,11 +1,13 @@
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CheckCheck, ListPlus, Loader2, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { SuggestionRow } from "./SuggestionRow";
-import type { EditableSuggestion } from "./types";
+import type { EditableSuggestion, PreviewSource } from "./types";
 
 interface SuggestionReviewProps {
   items: EditableSuggestion[];
+  source: PreviewSource;
   today: string;
   saving: boolean;
   onChange: (id: string, patch: Partial<EditableSuggestion>) => void;
@@ -15,9 +17,10 @@ interface SuggestionReviewProps {
   onDiscard: () => void;
 }
 
-/** Editable list of AI suggestions with select-all and bulk confirm. */
+/** Select and edit pasted tasks before saving the batch. */
 export function SuggestionReview({
   items,
+  source,
   today,
   saving,
   onChange,
@@ -30,20 +33,23 @@ export function SuggestionReview({
   const addable = items.filter((i) => i.checked && i.title.trim()).length;
   const allChecked = checkedCount === items.length && items.length > 0;
   const someChecked = checkedCount > 0 && !allChecked;
+  const toolbar = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    toolbar.current?.scrollIntoView({ block: "nearest" });
+  }, []);
 
   return (
-    <section
+    <fieldset
+      disabled={saving}
       data-ocid="smart_add.suggestions.section"
       aria-labelledby="smart-add-review-heading"
-      className="space-y-3 animate-fade-up"
+      className="min-w-0 space-y-3 motion-safe:animate-fade-up"
     >
-      <p className="flex items-center gap-2 px-1 text-xs font-semibold text-muted-foreground">
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-[11px] text-primary">
-          2
-        </span>
-        确认建议 · 勾选要保留的任务，可直接修改标题、优先级与日期
-      </p>
-      <div className="surface-glass sticky top-3 z-10 flex flex-wrap items-center gap-3 px-4 py-3 transition-theme">
+      <div
+        ref={toolbar}
+        className="surface-glass sticky top-20 z-10 flex scroll-mb-24 flex-wrap items-center gap-3 px-4 py-3 transition-theme md:top-3 md:scroll-mb-4"
+      >
         <label
           htmlFor="smart-add-select-all"
           className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground"
@@ -62,7 +68,8 @@ export function SuggestionReview({
             id="smart-add-review-heading"
             className="text-sm font-semibold text-foreground"
           >
-            AI 找到 <span className="tabular">{items.length}</span> 条任务
+            {source === "ai" ? "AI 找到" : "预览"}{" "}
+            <span className="tabular">{items.length}</span> 条任务
           </h2>
           <p
             className="text-xs text-muted-foreground"
@@ -86,7 +93,7 @@ export function SuggestionReview({
             onClick={onDiscard}
             disabled={saving}
             title="丢弃全部建议，粘贴的内容会保留"
-            className="h-10 rounded-lg px-4 text-muted-foreground transition-smooth hover:bg-destructive/10 hover:text-destructive"
+            className="h-11 rounded-lg px-4 text-muted-foreground transition-smooth hover:bg-destructive/10 hover:text-destructive"
           >
             <X className="h-4 w-4" aria-hidden />
             放弃
@@ -97,7 +104,7 @@ export function SuggestionReview({
             onClick={onConfirm}
             disabled={saving || addable === 0}
             title={addable === 0 ? "请至少勾选一条有标题的任务" : undefined}
-            className="h-10 rounded-xl px-5 font-semibold shadow-xs transition-smooth hover:shadow-subtle active:scale-95"
+            className="h-11 rounded-xl px-5 font-semibold shadow-xs transition-smooth hover:shadow-subtle active:scale-95"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -121,7 +128,9 @@ export function SuggestionReview({
             没有可添加的任务
           </p>
           <p className="max-w-sm text-xs text-muted-foreground">
-            这段内容里似乎没有明确的待办，或你已移除全部建议。试着补充一些细节后重新分析。
+            {source === "ai"
+              ? "补充要做的事，再分析一次。"
+              : "可以粘贴新的清单后重新预览。"}
           </p>
         </div>
       ) : (
@@ -138,6 +147,6 @@ export function SuggestionReview({
           ))}
         </ul>
       )}
-    </section>
+    </fieldset>
   );
 }

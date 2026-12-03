@@ -27,11 +27,11 @@ export function AiSetupPrompt({ onDismiss }: AiSetupPromptProps) {
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold text-foreground">
-            还差一步：连接你的 AI 服务
+            连接你的 AI 服务
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            智能添加使用你自己的接口地址、API Key 与模型。Key
-            只保存在本浏览器中，配置好后回到这里即可一键分析，你的内容不会丢失。
+            填好接口地址、API Key
+            和模型后，可以返回这里继续分析。现成的清单也可以直接按行预览。
           </p>
         </div>
         <Link

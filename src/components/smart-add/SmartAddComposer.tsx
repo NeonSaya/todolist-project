@@ -1,23 +1,30 @@
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Loader2, Sparkles, X } from "lucide-react";
-import { type FormEvent, useId } from "react";
+import { AlertCircle, ListPlus, Loader2, Sparkles, X } from "lucide-react";
+import { useId } from "react";
+import type { PreviewSource } from "./types";
 
 const MAX_LENGTH = 12000;
 
 interface SmartAddComposerProps {
   text: string;
   onTextChange: (value: string) => void;
+  onPreview: () => void;
   onAnalyze: () => void;
+  preferAi: boolean;
+  busy: boolean;
   analyzing: boolean;
-  error: string | null;
+  error: { source: PreviewSource; message: string } | null;
   onDismissError: () => void;
 }
 
-/** Large paste area plus the 分析 trigger. */
+/** Shared paste area for line-by-line entry and AI analysis. */
 export function SmartAddComposer({
   text,
   onTextChange,
+  onPreview,
   onAnalyze,
+  preferAi,
+  busy,
   analyzing,
   error,
   onDismissError,
@@ -26,14 +33,8 @@ export function SmartAddComposer({
   const hintId = useId();
   const empty = text.trim().length === 0;
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    onAnalyze();
-  };
-
   return (
-    <form
-      onSubmit={handleSubmit}
+    <div
       data-ocid="smart_add.composer.panel"
       className="surface-card overflow-hidden focus-within:border-primary/40 focus-within:shadow-xs"
     >
@@ -46,52 +47,73 @@ export function SmartAddComposer({
         aria-describedby={hintId}
         value={text}
         maxLength={MAX_LENGTH}
-        disabled={analyzing}
+        disabled={busy}
         onChange={(e) => onTextChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          if (
+            e.key === "Enter" &&
+            (e.metaKey || e.ctrlKey) &&
+            !e.nativeEvent.isComposing
+          ) {
             e.preventDefault();
-            onAnalyze();
+            if (!busy && !empty) {
+              if (preferAi) onAnalyze();
+              else onPreview();
+            }
           }
         }}
         placeholder={
-          "粘贴聊天记录、会议纪要或随手想法，例如：\n\n“明天下午三点前把季度复盘 PPT 发给王总，周五记得交房租，下周三和设计团队过一遍新版首页。”"
+          "每行写一件待办，例如：\n\n- 续借图书\n- 预约体检\n- 确认周五的行程"
         }
-        className="relative block min-h-[240px] w-full resize-y bg-transparent px-5 pb-3 pt-5 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-70 md:min-h-[280px]"
+        className="relative block min-h-48 w-full resize-y bg-transparent px-4 pb-3 pt-4 text-base leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-70 md:min-h-56 md:px-5"
       />
-      <div className="relative flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
-        <p id={hintId} className="text-xs text-muted-foreground">
-          <span className="tabular">{text.length.toLocaleString()}</span> /{" "}
-          <span className="tabular">{MAX_LENGTH.toLocaleString()}</span> 字
-          <span className="ml-2 hidden sm:inline">
-            · Ctrl / ⌘ + Enter 快速分析
-          </span>
-        </p>
-        <div className="ml-auto flex items-center gap-2">
-          {!empty && !analyzing && (
+      <div className="relative flex flex-col gap-2 border-t border-border px-3 py-3 sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-h-9 items-center justify-between gap-2">
+          <p id={hintId} className="text-xs text-muted-foreground">
+            <span className="tabular">{text.length.toLocaleString()}</span> /{" "}
+            <span className="tabular">{MAX_LENGTH.toLocaleString()}</span> 字
+            <span className="ml-2 hidden whitespace-nowrap sm:inline">
+              · Ctrl / ⌘ + Enter {preferAi ? "分析" : "预览"}
+            </span>
+          </p>
+          {!empty && !busy && (
             <Button
               type="button"
               variant="ghost"
               data-ocid="smart_add.clear_button"
               onClick={() => onTextChange("")}
-              className="h-10 rounded-lg px-4 text-muted-foreground transition-smooth hover:text-foreground"
+              className="h-9 px-3 text-muted-foreground transition-smooth hover:text-foreground"
             >
               清空
             </Button>
           )}
+        </div>
+        <div className="grid grid-cols-2 gap-2 lg:flex lg:shrink-0 lg:items-center">
           <Button
-            type="submit"
+            type="button"
+            variant={preferAi ? "outline" : "default"}
+            data-ocid="smart_add.preview.button"
+            disabled={busy || empty}
+            onClick={onPreview}
+            className="h-11 rounded-xl px-3 font-semibold sm:px-4"
+          >
+            <ListPlus className="h-4 w-4" aria-hidden />
+            按行预览
+          </Button>
+          <Button
+            type="button"
+            variant={preferAi ? "default" : "outline"}
             data-ocid="smart_add.analyze.primary_button"
-            disabled={analyzing || empty}
-            title={empty ? "请先粘贴或输入内容" : undefined}
-            className="h-10 rounded-xl px-6 font-semibold shadow-xs transition-smooth hover:-translate-y-px hover:shadow-elevated active:scale-95 disabled:opacity-50 disabled:shadow-none"
+            disabled={busy || empty}
+            onClick={onAnalyze}
+            className="h-11 rounded-xl px-3 font-semibold sm:px-4"
           >
             {analyzing ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             ) : (
               <Sparkles className="h-4 w-4" aria-hidden />
             )}
-            {analyzing ? "分析中…" : "分析"}
+            {analyzing ? "分析中…" : "AI 分析"}
           </Button>
         </div>
       </div>
@@ -103,10 +125,11 @@ export function SmartAddComposer({
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">分析没有成功</p>
-            <p className="mt-0.5 break-words text-destructive/90">{error}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              你粘贴的内容已保留，可以直接重试。
+            <p className="font-semibold">
+              {error.source === "ai" ? "分析没有成功" : "预览没有成功"}
+            </p>
+            <p className="mt-0.5 break-words text-destructive/90">
+              {error.message}
             </p>
           </div>
           <button
@@ -120,6 +143,6 @@ export function SmartAddComposer({
           </button>
         </div>
       )}
-    </form>
+    </div>
   );
 }

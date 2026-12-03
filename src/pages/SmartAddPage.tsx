@@ -5,34 +5,68 @@ import { SmartAddComposer } from "@/components/smart-add/SmartAddComposer";
 import { SuggestionReview } from "@/components/smart-add/SuggestionReview";
 import {
   type EditableSuggestion,
+  type PreviewSource,
   toEditable,
 } from "@/components/smart-add/types";
 import { useCreateTasks } from "@/hooks/useQueries";
 import { useToday } from "@/hooks/useToday";
 import { analyzeText } from "@/lib/ai";
 import { useAiConfig } from "@/lib/aiConfig";
+import { parseTaskLines } from "@/lib/taskLines";
 import type { TaskFields } from "@/types";
 import { Link } from "@tanstack/react-router";
 import { Settings2, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+// Keep the pasted text while navigating within this tab.
+let pastedDraft = "";
+
 export default function SmartAddPage() {
   const { config, isConfigured } = useAiConfig();
   const createTasks = useCreateTasks();
   const today = useToday();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(pastedDraft);
   const [analyzing, setAnalyzing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    source: PreviewSource;
+    message: string;
+  } | null>(null);
   const [showSetup, setShowSetup] = useState(false);
-  const [suggestions, setSuggestions] = useState<EditableSuggestion[] | null>(
-    null,
-  );
+  const [review, setReview] = useState<{
+    source: PreviewSource;
+    items: EditableSuggestion[];
+  } | null>(null);
   const [addedCount, setAddedCount] = useState<number | null>(null);
   const requestRef = useRef(0);
+  const busy = analyzing || createTasks.isPending;
+
+  const changeText = (value: string) => {
+    pastedDraft = value;
+    setText(value);
+    setError(null);
+    setReview(null);
+    setAddedCount(null);
+  };
+
+  const handlePreview = () => {
+    if (busy || !text.trim()) return;
+    setShowSetup(false);
+    setAddedCount(null);
+    setError(null);
+    try {
+      setReview({ source: "lines", items: toEditable(parseTaskLines(text)) });
+    } catch (err) {
+      setReview(null);
+      setError({
+        source: "lines",
+        message: err instanceof Error ? err.message : "请检查粘贴的任务清单",
+      });
+    }
+  };
 
   const handleAnalyze = async () => {
-    if (analyzing || createTasks.isPending || !text.trim()) return;
+    if (busy || !text.trim()) return;
     setError(null);
     setAddedCount(null);
     if (!isConfigured) {
@@ -40,41 +74,48 @@ export default function SmartAddPage() {
       return;
     }
     setShowSetup(false);
-    setSuggestions(null);
+    setReview(null);
     setAnalyzing(true);
     const requestId = ++requestRef.current;
     try {
       const result = await analyzeText(text, today, config);
       if (requestId !== requestRef.current) return;
-      setSuggestions(toEditable(result));
+      setReview({ source: "ai", items: toEditable(result) });
     } catch (err) {
       if (requestId !== requestRef.current) return;
-      setError(
-        err instanceof Error && err.message
-          ? err.message
-          : "AI 分析失败，请稍后重试",
-      );
+      setError({
+        source: "ai",
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : "AI 分析失败，请稍后重试",
+      });
     } finally {
       if (requestId === requestRef.current) setAnalyzing(false);
     }
   };
 
+  const updateItems = (
+    update: (items: EditableSuggestion[]) => EditableSuggestion[],
+  ) => {
+    if (!busy)
+      setReview((prev) => prev && { ...prev, items: update(prev.items) });
+  };
+
   const updateItem = (id: string, patch: Partial<EditableSuggestion>) =>
-    setSuggestions((prev) =>
-      prev ? prev.map((s) => (s.id === id ? { ...s, ...patch } : s)) : prev,
+    updateItems((items) =>
+      items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     );
 
   const removeItem = (id: string) =>
-    setSuggestions((prev) => (prev ? prev.filter((s) => s.id !== id) : prev));
+    updateItems((items) => items.filter((item) => item.id !== id));
 
   const toggleAll = (checked: boolean) =>
-    setSuggestions((prev) =>
-      prev ? prev.map((s) => ({ ...s, checked })) : prev,
-    );
+    updateItems((items) => items.map((item) => ({ ...item, checked })));
 
   const handleConfirm = () => {
-    if (!suggestions || createTasks.isPending) return;
-    const selected = suggestions.filter((s) => s.checked && s.title.trim());
+    if (!review || busy) return;
+    const selected = review.items.filter((s) => s.checked && s.title.trim());
     if (selected.length === 0) return;
     const payload: TaskFields[] = selected.map((s) => ({
       title: s.title.trim(),
@@ -85,7 +126,7 @@ export default function SmartAddPage() {
     createTasks.mutate(payload, {
       onSuccess: () => {
         toast.success(`已添加 ${payload.length} 条任务`);
-        setSuggestions(null);
+        setReview(null);
         setAddedCount(payload.length);
       },
       onError: (err) => {
@@ -106,8 +147,7 @@ export default function SmartAddPage() {
           </h1>
         </div>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          粘贴聊天记录、会议纪要或随手想法，AI
-          会拆成清晰的待办，并自动识别日期与优先级。确认无误后一键加入清单。
+          现成的清单可以按行录入。会议纪要和聊天记录可以用 AI 整理成待办。
         </p>
       </header>
 
@@ -117,12 +157,7 @@ export default function SmartAddPage() {
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 px-1">
-          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-secondary text-[11px] text-secondary-foreground">
-              1
-            </span>
-            粘贴内容
-          </p>
+          <p className="text-sm font-semibold text-foreground">粘贴内容</p>
           {isConfigured ? (
             <span
               data-ocid="smart_add.ai_status.success_state"
@@ -138,21 +173,21 @@ export default function SmartAddPage() {
             <Link
               to="/settings"
               data-ocid="smart_add.ai_status.link"
-              className="pill-warning focus-ring ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-smooth hover:opacity-80"
+              className="focus-ring ml-auto inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-smooth hover:text-primary"
             >
               <Settings2 className="h-3.5 w-3.5" aria-hidden />
-              AI 尚未配置 · 去设置
+              配置 AI
             </Link>
           )}
         </div>
 
         <SmartAddComposer
           text={text}
-          onTextChange={(value) => {
-            setText(value);
-            if (error) setError(null);
-          }}
+          onTextChange={changeText}
+          onPreview={handlePreview}
           onAnalyze={() => void handleAnalyze()}
+          preferAi={isConfigured}
+          busy={busy}
           analyzing={analyzing}
           error={error}
           onDismissError={() => setError(null)}
@@ -166,16 +201,17 @@ export default function SmartAddPage() {
       {analyzing ? (
         <AnalyzingState />
       ) : (
-        suggestions && (
+        review && (
           <SuggestionReview
-            items={suggestions}
+            items={review.items}
+            source={review.source}
             today={today}
             saving={createTasks.isPending}
             onChange={updateItem}
             onRemove={removeItem}
             onToggleAll={toggleAll}
             onConfirm={handleConfirm}
-            onDiscard={() => setSuggestions(null)}
+            onDiscard={() => setReview(null)}
           />
         )
       )}

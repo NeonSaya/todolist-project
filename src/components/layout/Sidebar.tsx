@@ -99,7 +99,7 @@ export function Sidebar({
       </nav>
 
       <div className="mt-6 border-t border-sidebar-border pt-5">
-        <SectionLabel>AI 助手</SectionLabel>
+        <SectionLabel>录入</SectionLabel>
         <Link
           to="/smart-add"
           data-ocid="nav.smart_add.link"
@@ -114,7 +114,7 @@ export function Sidebar({
               智能添加
             </span>
             <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-              粘贴文字，AI 拆成任务
+              按行录入或用 AI 整理
             </span>
           </span>
           <ArrowUpRight
