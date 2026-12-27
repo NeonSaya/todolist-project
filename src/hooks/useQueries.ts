@@ -5,7 +5,7 @@ import type {
   TaskStore,
 } from "@/lib/taskStore/types";
 import { todayString } from "@/lib/tasks";
-import type { TaskFields, TaskId } from "@/types";
+import type { Task, TaskFields, TaskId } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const tasksKey = ["tasks"] as const;
@@ -30,7 +30,8 @@ function useTaskMutation<T, V>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (variables: V) => run(await getTaskStore(), variables),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
+    // A rejected write may mean another window saved a newer version.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
   });
 }
 
@@ -52,33 +53,23 @@ export function useUpdateTask() {
 }
 
 export function useRescheduleTask() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (change: TaskDateChange) => {
-      const store = await getTaskStore();
-      if (!store.reschedule) throw new Error("请在任务编辑器里调整日期");
-      return store.reschedule(change);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
+  return useTaskMutation((store, change: TaskDateChange) => {
+    if (!store.reschedule) throw new Error("请在任务编辑器里调整日期");
+    return store.reschedule(change);
   });
 }
 
 export function useRestoreTaskBackup() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (backup: TaskBackupRestore) => {
-      const store = await getTaskStore();
-      if (!store.restoreBackup) throw new Error("请选择本地任务清单恢复备份");
-      await store.restoreBackup(backup);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
+  return useTaskMutation((store, backup: TaskBackupRestore) => {
+    if (!store.restoreBackup) throw new Error("请选择本地任务清单恢复备份");
+    return store.restoreBackup(backup);
   });
 }
 
 export function useSetTaskCompleted() {
   return useTaskMutation(
-    (store, { id, completed }: { id: TaskId; completed: boolean }) =>
-      store.complete(id, completed),
+    (store, { task, completed }: { task: Task; completed: boolean }) =>
+      store.complete(task.id, completed, task),
   );
 }
 

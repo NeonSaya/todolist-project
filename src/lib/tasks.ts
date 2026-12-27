@@ -76,11 +76,13 @@ export function formatWeekday(dateStr: string): string {
   return date ? WEEKDAYS[date.getDay()] : "";
 }
 
-/** "11月22日 周日" */
-export function formatDayHeading(dateStr: string): string {
+/** Include the year when the reference day belongs to another year. */
+export function formatDayHeading(dateStr: string, today?: string): string {
   const d = parseLocalDate(dateStr);
   if (!d) return dateStr;
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${WEEKDAYS[d.getDay()]}`;
+  const year = dateStr.slice(0, 4);
+  const prefix = today && today.slice(0, 4) !== year ? `${year}年` : "";
+  return `${prefix}${d.getMonth() + 1}月${d.getDate()}日 ${WEEKDAYS[d.getDay()]}`;
 }
 
 /** Short chip label: 今天 / 明天 / 昨天 / 11-22 (with year when not current). */
@@ -291,27 +293,32 @@ export function viewCounts(
   return counts;
 }
 
-/** Completed of total tasks dated today. */
-export function todayProgress(
-  tasks: Task[],
-  today: string,
-): { completed: number; total: number; percent: number } {
-  const dated = tasks.filter((t) => t.date === today);
-  const completed = dated.filter((t) => t.completed).length;
-  const total = dated.length;
+/** Progress counts only tasks dated today, even if the spotlight is overdue. */
+export function todayProgress(tasks: Task[], today: string) {
+  let total = 0;
+  let completed = 0;
+  let highPending = 0;
+  for (const task of tasks) {
+    if (task.date !== today) continue;
+    total++;
+    if (task.completed) completed++;
+    else if (task.priority === Priority.high) highPending++;
+  }
   return {
     completed,
     total,
+    highPending,
     percent: total === 0 ? 0 : Math.round((completed / total) * 100),
   };
 }
 
-/** Highest-priority open task for today (or overdue), used for the spotlight card. */
-export function spotlightTask(tasks: Task[], today: string): Task | null {
-  const candidates = sortTasks(
-    tasks.filter((t) => !t.completed && !!t.date && t.date <= today),
-  ).sort(
-    (a, b) => PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank,
-  );
-  return candidates[0] ?? null;
+/** Today's and overdue tasks, highest priority first, then oldest due date. */
+export function spotlightCandidates(tasks: Task[], today: string): Task[] {
+  return tasks
+    .filter((t) => !t.completed && !!t.date && t.date <= today)
+    .sort(
+      (a, b) =>
+        PRIORITY_META[a.priority].rank - PRIORITY_META[b.priority].rank ||
+        compareTasks(a, b),
+    );
 }

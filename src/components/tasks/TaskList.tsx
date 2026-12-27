@@ -1,11 +1,6 @@
-import {
-  dateTextClass,
-  formatDateChip,
-  formatDayHeading,
-  groupTasksByDate,
-  sortTasks,
-} from "@/lib/tasks";
+import { addDays, formatDayHeading, groupTasksByDate } from "@/lib/tasks";
 import type { Task, TaskView } from "@/types";
+import { Plus } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { TaskItem } from "./TaskItem";
 
@@ -14,15 +9,20 @@ interface TaskListProps {
   view: TaskView;
   today: string;
   showScheduleActions: boolean;
+  canReschedule: boolean;
+  onAddForDay: (day: string) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
 }
 
 interface ListGroup {
   key: string;
-  title: string | null;
-  hint: string | null;
-  hintClass: string;
+  date?: string;
+  title?: string;
+  weekday?: string;
+  ariaLabel?: string;
+  isTomorrow?: boolean;
+  muted?: boolean;
   dot: string;
   tasks: Task[];
 }
@@ -35,40 +35,53 @@ function buildGroups(
   today: string,
 ): ListGroup[] {
   if (view === "upcoming") {
-    return groupTasksByDate(sortTasks(tasks)).map((g) => ({
-      key: g.date ?? "none",
-      title: g.date ? formatDayHeading(g.date) : "未定日期",
-      hint: g.date ? formatDateChip(g.date, today) : null,
-      hintClass: dateTextClass(g.date, today),
-      dot: g.date === tasks[0]?.date ? "bg-primary" : "bg-muted-foreground",
-      tasks: g.tasks,
-    }));
+    const tomorrow = addDays(today, 1);
+    return groupTasksByDate(tasks).map((g, index) => {
+      if (!g.date) {
+        return {
+          key: "none",
+          title: "未定日期",
+          ariaLabel: "未定日期",
+          dot: "bg-muted-foreground/60",
+          tasks: g.tasks,
+        };
+      }
+      const ariaLabel = formatDayHeading(g.date, today);
+      const [title, weekday] = ariaLabel.split(" ");
+      const isTomorrow = g.date === tomorrow;
+      return {
+        key: g.date,
+        date: g.date,
+        title,
+        weekday,
+        ariaLabel,
+        isTomorrow,
+        dot:
+          isTomorrow || index === 0 ? "bg-primary" : "bg-muted-foreground/60",
+        tasks: g.tasks,
+      };
+    });
   }
   if (view === "today" || view === "all") {
-    const open = tasks.filter((t) => !t.completed);
-    const done = tasks.filter((t) => t.completed);
     return [
       {
         key: "open",
         title: "进行中",
-        hint: null,
-        hintClass: "",
+        ariaLabel: "进行中",
         dot: "bg-primary",
-        tasks: open,
+        tasks: tasks.filter((t) => !t.completed),
       },
       {
         key: "done",
         title: "已完成",
-        hint: null,
-        hintClass: "",
+        ariaLabel: "已完成",
+        muted: true,
         dot: "bg-success",
-        tasks: done,
+        tasks: tasks.filter((t) => t.completed),
       },
     ].filter((g) => g.tasks.length > 0);
   }
-  return [
-    { key: view, title: null, hint: null, hintClass: "", dot: "", tasks },
-  ];
+  return [{ key: view, dot: "", tasks }];
 }
 
 export function TaskList({
@@ -76,86 +89,136 @@ export function TaskList({
   view,
   today,
   showScheduleActions,
+  canReschedule,
+  onAddForDay,
   onEdit,
   onDelete,
 }: TaskListProps) {
-  const reduce = useReducedMotion();
+  // Avoid running a motion layout measurement for every row in long lists.
+  const animateRows = !useReducedMotion() && tasks.length <= 100;
   const groups = buildGroups(tasks, view, today);
   let position = 0;
 
   return (
-    <div data-ocid="tasks.list" className="space-y-7">
-      {groups.map((group, gi) => (
-        <section
-          key={group.key}
-          aria-label={group.title ?? undefined}
-          data-ocid={`tasks.group.${gi + 1}`}
-        >
-          {group.title && (
-            <h3 className="mb-2.5 flex items-center gap-2 px-1 font-body text-[13px] font-semibold text-foreground">
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${group.dot}`}
-                aria-hidden
-              />
-              <span className="truncate">{group.title}</span>
-              {group.hint && (
-                <span className={`text-xs font-semibold ${group.hintClass}`}>
-                  {group.hint}
-                </span>
-              )}
-              <span className="tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-secondary px-1.5 text-[11px] font-semibold text-secondary-foreground">
-                {group.tasks.length}
-              </span>
-              <span className="ml-1 h-px flex-1 bg-border" aria-hidden />
-            </h3>
-          )}
-          <ul className="space-y-2">
-            <AnimatePresence initial={false}>
-              {group.tasks.map((task) => {
-                position += 1;
-                const stagger = Math.min(position - 1, 8) * 0.035;
-                return (
-                  <motion.li
-                    key={task.id.toString()}
-                    data-ocid={`tasks.item.${position}`}
-                    layout={!reduce}
-                    initial={reduce ? false : { opacity: 0, y: 8 }}
-                    animate={{
-                      opacity: 1,
-                      y: 0,
-                      transition: {
-                        duration: reduce ? 0 : 0.32,
-                        ease: EASE,
-                        delay: reduce ? 0 : stagger,
-                      },
-                    }}
-                    exit={
-                      reduce
-                        ? { opacity: 0, transition: { duration: 0 } }
-                        : {
-                            opacity: 0,
-                            scale: 0.98,
-                            transition: { duration: 0.22, ease: EASE },
-                          }
-                    }
-                    transition={{ duration: 0.3, ease: EASE }}
+    <div data-ocid="tasks.list" className="space-y-6">
+      {groups.map((group, gi) => {
+        const groupDate = group.date;
+        const rows = group.tasks.map((task) => {
+          position += 1;
+          const key = task.id.toString();
+          const ocid = `tasks.item.${position}`;
+          const item = (
+            <TaskItem
+              task={task}
+              index={position}
+              today={today}
+              showDate={view !== "upcoming" && view !== "today"}
+              showScheduleActions={showScheduleActions}
+              canReschedule={canReschedule}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          );
+          if (!animateRows) {
+            return (
+              <li key={key} data-ocid={ocid}>
+                {item}
+              </li>
+            );
+          }
+          return (
+            <motion.li
+              key={key}
+              data-ocid={ocid}
+              layout="position"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: {
+                  duration: 0.32,
+                  ease: EASE,
+                  delay: Math.min(position - 1, 8) * 0.035,
+                },
+              }}
+              exit={{
+                opacity: 0,
+                scale: 0.98,
+                transition: { duration: 0.22, ease: EASE },
+              }}
+              transition={{ duration: 0.3, ease: EASE }}
+            >
+              {item}
+            </motion.li>
+          );
+        });
+        return (
+          <section
+            key={group.key}
+            aria-label={group.ariaLabel}
+            data-ocid={`tasks.group.${gi + 1}`}
+          >
+            {group.title && (
+              <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+                <h2 className="flex min-w-0 flex-wrap items-center gap-1.5 font-body text-sm font-semibold">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${group.dot}`}
+                    aria-hidden
+                  />
+                  <span
+                    className={`font-display text-sm font-semibold tracking-tight ${
+                      group.muted ? "text-muted-foreground" : "text-foreground"
+                    }`}
                   >
-                    <TaskItem
-                      task={task}
-                      index={position}
-                      today={today}
-                      showDate={view !== "upcoming" && view !== "today"}
-                      showScheduleActions={showScheduleActions}
-                      onEdit={onEdit}
-                      onDelete={onDelete}
-                    />
-                  </motion.li>
-                );
-              })}
-            </AnimatePresence>
-          </ul>
-        </section>
-      ))}
+                    {group.title}
+                    {group.weekday && (
+                      <>
+                        {" "}
+                        <span className="ml-0.5 font-body text-xs font-medium text-muted-foreground">
+                          {group.weekday}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                  {group.isTomorrow && (
+                    <span className="pill-date-tomorrow shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none">
+                      明天
+                    </span>
+                  )}
+                  <span className="tabular shrink-0 text-xs font-medium text-muted-foreground">
+                    {group.tasks.length} 项
+                  </span>
+                </h2>
+
+                <span
+                  className="ml-0.5 hidden h-px flex-1 bg-border min-[23.75rem]:block"
+                  aria-hidden
+                />
+
+                {view === "upcoming" && groupDate && (
+                  <button
+                    type="button"
+                    onClick={() => onAddForDay(groupDate)}
+                    aria-label={`添加到这天，${group.ariaLabel}`}
+                    data-ocid={`tasks.group.${gi + 1}.add_button`}
+                    className="focus-ring ml-auto inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-transparent px-2 py-1 text-xs font-medium text-muted-foreground transition-smooth hover:border-border hover:bg-secondary hover:text-primary motion-safe:active:scale-95 min-[23.75rem]:ml-0"
+                  >
+                    <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span>添加到这天</span>
+                  </button>
+                )}
+              </div>
+            )}
+            <ul className="space-y-2">
+              {animateRows ? (
+                <AnimatePresence initial={false}>{rows}</AnimatePresence>
+              ) : (
+                rows
+              )}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -81,7 +81,7 @@ export function ThemeMenuButton({ ocid = "theme.menu" }: { ocid?: string }) {
           type="button"
           data-ocid={`${ocid}.dropdown_menu`}
           aria-label={`切换主题，当前：${current?.label ?? "跟随系统"}`}
-          className="focus-ring inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground transition-smooth hover:bg-secondary hover:text-foreground active:scale-95"
+          className="focus-ring inline-flex size-[44px] items-center justify-center rounded-xl text-muted-foreground transition-smooth hover:bg-secondary hover:text-foreground active:scale-95"
         >
           <TriggerIcon className="h-[18px] w-[18px]" aria-hidden />
         </button>
@@ -89,7 +89,7 @@ export function ThemeMenuButton({ ocid = "theme.menu" }: { ocid?: string }) {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="w-44 rounded-xl p-1.5 shadow-float"
+        className="w-44 max-w-[calc(100vw-24px)] rounded-xl p-1.5 shadow-float"
       >
         <DropdownMenuLabel className="px-2 text-xs font-medium tracking-wider text-muted-foreground">
           界面主题

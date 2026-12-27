@@ -2,14 +2,15 @@ import type { TaskView } from "@/types";
 import { useRouterState, useSearch } from "@tanstack/react-router";
 
 export function useNavState() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // A matched route ID stays the same under GitHub Pages' base path and hash history.
+  const route = useRouterState({ select: (s) => s.matches.at(-1)?.routeId });
   const search = useSearch({ strict: false });
-  const onTasks = pathname === "/";
+  const onTasks = route === "/";
   const activeView: TaskView | null = onTasks ? (search.view ?? "today") : null;
   return {
     activeView,
-    onSmartAdd: pathname.startsWith("/smart-add"),
-    onSettings: pathname.startsWith("/settings"),
+    onSmartAdd: route === "/smart-add",
+    onSettings: route === "/settings",
   };
 }
 

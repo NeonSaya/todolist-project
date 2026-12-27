@@ -3,7 +3,8 @@ export const BRAND_TAGLINE = "把纷乱拾成秩序";
 
 /** A single stepped stroke: scattered work gathered into an upward order. */
 export function LogoMark({ size = "md" }: { size?: "sm" | "md" }) {
-  const box = size === "sm" ? "h-9 w-9 rounded-[10px]" : "h-10 w-10 rounded-xl";
+  const box =
+    size === "sm" ? "size-[36px] rounded-[10px]" : "h-10 w-10 rounded-xl";
   const icon = size === "sm" ? "h-[23px] w-[23px]" : "h-[25px] w-[25px]";
   return (
     <span
@@ -33,7 +34,7 @@ export function LogoMark({ size = "md" }: { size?: "sm" | "md" }) {
 
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 items-center gap-[12px]">
       <LogoMark size={compact ? "sm" : "md"} />
       <div className="min-w-0 leading-tight">
         <p

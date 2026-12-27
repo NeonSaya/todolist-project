@@ -8,7 +8,6 @@ import {
   ClipboardList,
   Inbox,
   RotateCw,
-  Sun,
   Trophy,
   WifiOff,
 } from "lucide-react";
@@ -147,9 +146,9 @@ export function TasksError({
 }
 
 const EMPTY: Record<
-  TaskView,
+  Exclude<TaskView, "today">,
   {
-    icon: typeof Sun;
+    icon: typeof CalendarPlus;
     tone: "primary" | "success";
     title: string;
     body: string;
@@ -157,19 +156,11 @@ const EMPTY: Record<
     focus: boolean;
   }
 > = {
-  today: {
-    icon: Sun,
-    tone: "primary",
-    title: "今天还很清爽",
-    body: "写下今天最想完成的一件事，从它开始。",
-    action: "添加今天的任务",
-    focus: true,
-  },
   upcoming: {
     icon: CalendarPlus,
     tone: "primary",
     title: "接下来暂无安排",
-    body: "提前规划明天或下周的事，到时候就不会手忙脚乱。",
+    body: "选一天，记下要提前准备的事。",
     action: "规划一个任务",
     focus: true,
   },
@@ -177,7 +168,7 @@ const EMPTY: Record<
     icon: CircleCheckBig,
     tone: "success",
     title: "没有逾期任务",
-    body: "所有事情都在掌控之中，保持这个节奏。",
+    body: "过去的安排都处理好了。",
     action: "查看今天",
     focus: false,
   },
@@ -201,7 +192,7 @@ const EMPTY: Record<
     icon: Trophy,
     tone: "success",
     title: "还没有完成的任务",
-    body: "完成任务后会在这里留下记录，见证每一点进展。",
+    body: "勾选完成的任务会保存在这里。",
     action: "去完成今天的任务",
     focus: false,
   },
@@ -210,10 +201,14 @@ const EMPTY: Record<
 export function TasksEmpty({
   view,
   day,
+  week,
+  today,
   onFocusAdd,
 }: {
-  view: TaskView;
+  view: Exclude<TaskView, "today">;
   day?: string;
+  week?: string;
+  today: string;
   onFocusAdd: () => void;
 }) {
   const e = EMPTY[view];
@@ -221,15 +216,21 @@ export function TasksEmpty({
   return (
     <div
       data-ocid="tasks.empty_state"
-      className="flex flex-col items-center rounded-2xl border border-dashed border-input bg-card px-6 py-12 text-center transition-theme motion-safe:animate-fade-up"
+      className="flex flex-col items-center rounded-2xl border border-dashed border-input bg-card px-5 py-8 text-center transition-theme motion-safe:animate-fade-up md:py-12"
     >
       <StateIllustration tone={e.tone} icon={<Icon className="h-6 w-6" />} />
       <h2 className="mt-4 text-xl font-semibold text-foreground">
-        {day ? `${formatDayHeading(day)} · 暂无待办` : e.title}
+        {day
+          ? `${formatDayHeading(day, today)} · 暂无待办`
+          : week
+            ? "这 7 天暂无安排"
+            : e.title}
       </h2>
       {!day && (
         <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
-          {e.body}
+          {week
+            ? `默认安排在 ${formatDayHeading(week, today)}，也可以先选一天。`
+            : e.body}
         </p>
       )}
       {e.focus ? (

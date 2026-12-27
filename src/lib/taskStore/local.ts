@@ -6,6 +6,7 @@ import { TASK_NOT_FOUND, type TaskStore } from "./types";
 interface TaskList {
   nextId: bigint;
   tasks: Task[];
+  lastCompletion?: bigint;
 }
 
 interface Database extends DBSchema {
@@ -32,6 +33,18 @@ function getDatabase() {
 
 function now() {
   return BigInt(Date.now()) * 1_000_000n;
+}
+
+// Date.now() has millisecond resolution. Break ties in the existing nanosecond
+// field so a later completion never shares an undo token in the same clock tick.
+function completionTime(list: TaskList) {
+  const timestamp = now();
+  const last = list.lastCompletion;
+  list.lastCompletion =
+    last !== undefined && last >= timestamp && last < timestamp + 1_000_000n
+      ? last + 1n
+      : timestamp;
+  return list.lastCompletion;
 }
 
 function append(list: TaskList, fields: TaskFields, createdAt: bigint): Task {
@@ -185,12 +198,19 @@ export const localTaskStore: TaskStore = {
       list.tasks = tasks.map((task) => ({ ...task, id: list.nextId++ }));
     });
   },
-  async complete(id, completed) {
+  async complete(id, completed, expected) {
     return change((list) => {
       const task = findTask(list, id);
+      if (
+        expected &&
+        (task.completed !== expected.completed ||
+          task.completedAt !== expected.completedAt)
+      ) {
+        throw new Error("完成记录已变化，已保留最新状态");
+      }
       if (task.completed !== completed) {
         task.completed = completed;
-        task.completedAt = completed ? now() : null;
+        task.completedAt = completed ? completionTime(list) : null;
       }
       return task;
     });

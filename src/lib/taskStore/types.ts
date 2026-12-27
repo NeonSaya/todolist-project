@@ -20,7 +20,12 @@ export interface TaskStore {
   /** Updates only the date of an open task when its current date matches. */
   reschedule?(change: TaskDateChange): Promise<Task>;
   restoreBackup?(backup: TaskBackupRestore): Promise<void>;
-  complete(id: TaskId, completed: boolean): Promise<Task>;
+  /** The local store checks the previous completion inside the write transaction. */
+  complete(
+    id: TaskId,
+    completed: boolean,
+    expected?: Pick<Task, "completed" | "completedAt">,
+  ): Promise<Task>;
   remove(id: TaskId): Promise<void>;
 }
 

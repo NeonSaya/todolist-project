@@ -15,10 +15,15 @@ import { toast } from "sonner";
 
 interface DeleteTaskDialogProps {
   task: Task | null;
-  onClose: () => void;
+  onClose: (deleted?: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
 }
 
-export function DeleteTaskDialog({ task, onClose }: DeleteTaskDialogProps) {
+export function DeleteTaskDialog({
+  task,
+  onClose,
+  onCloseAutoFocus,
+}: DeleteTaskDialogProps) {
   const deleteTask = useDeleteTask();
 
   const confirm = () => {
@@ -26,7 +31,7 @@ export function DeleteTaskDialog({ task, onClose }: DeleteTaskDialogProps) {
     deleteTask.mutate(task.id, {
       onSuccess: () => {
         toast.success("任务已删除", { description: task.title });
-        onClose();
+        onClose(true);
       },
       onError: (err) =>
         toast.error("删除失败", { description: err.message || "请稍后重试" }),
@@ -37,7 +42,8 @@ export function DeleteTaskDialog({ task, onClose }: DeleteTaskDialogProps) {
     <AlertDialog open={!!task} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent
         data-ocid="tasks.delete.dialog"
-        className="rounded-2xl border-border bg-popover shadow-float sm:max-w-sm"
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="max-h-[calc(100dvh-24px)] max-w-[min(24rem,calc(100vw-24px))] grid-cols-[minmax(0,1fr)] overflow-y-auto rounded-2xl border-border bg-popover p-[min(6vw,24px)] shadow-float sm:max-w-sm"
       >
         <AlertDialogHeader>
           <span
@@ -49,7 +55,7 @@ export function DeleteTaskDialog({ task, onClose }: DeleteTaskDialogProps) {
           <AlertDialogTitle className="font-display text-xl font-semibold">
             删除这个任务？
           </AlertDialogTitle>
-          <AlertDialogDescription className="break-words">
+          <AlertDialogDescription className="[overflow-wrap:anywhere]">
             「{task?.title}」将被永久删除，此操作无法撤销。
           </AlertDialogDescription>
         </AlertDialogHeader>

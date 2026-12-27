@@ -23,7 +23,7 @@ The identity is a solid jade seal with one stepped line climbing upward — “�
 | primary     | 0.445 0.085 162 | 0.76 0.105 158  | jade CTA, active nav, logo, focus   |
 | accent      | 0.929 0.026 155 | 0.31 0.035 155  | low-key selected surfaces           |
 | destructive | 0.56 0.185 25   | 0.7 0.17 22     | delete and errors                   |
-| success     | 0.55 0.13 152   | 0.78 0.15 152   | completed check, 连接成功           |
+| success     | 0.515 0.13 152  | 0.78 0.15 152   | completed check, 连接成功           |
 | warning     | 0.62 0.14 62    | 0.83 0.13 78    | caution notices                     |
 
 Status tokens (each has base / `-soft` fill; priority also `-edge`): `--priority-high|medium|low`, `--date-today|tomorrow|overdue`, `--success-soft`, `--warning-soft`.
@@ -45,20 +45,21 @@ Canvas → `surface-card` (subtle border and shadow-card) → hover `shadow-elev
 | ------------------- | -------------------- | ---------- | ----------------------------------------------------------------------- |
 | Sidebar (desktop)   | `bg-sidebar`         | `border-r` | logo + 拾序 + tagline; views w/ counts; 智能添加, AI 设置; theme toggle at bottom |
 | Top bar (mobile)    | `surface-bar` sticky | `border-b` | logo, page title, theme toggle icon button                              |
-| Content             | `bg-background`      | —          | max-w-3xl: header → overview → quick add → date groups                  |
-| Bottom nav (mobile) | `surface-bar`        | `border-t` | 今天/即将/逾期/全部/智能; active = primary text + `bg-sidebar-accent` tile |
-| Footer              | transparent          | `border-t` | small muted attribution                                                 |
+| Content             | `bg-background`      | —          | max-w-5xl, task header, focus or schedule, quick add, list groups |
+| Bottom nav (mobile) | `surface-bar`        | `border-t` | 今天 / 即将 / 智能添加 / 逾期 / 更多. 更多 holds 待安排, 全部 and 已完成. |
 
 ## Spacing & Rhythm
 
-Section gap `space-y-6 md:space-y-8`; group header → list `mt-3`; list `space-y-2`; card `p-4 md:p-5`; overview `p-5 md:p-6`; pills `px-2 py-0.5 rounded-full text-[11px]`.
+Task section gaps use `space-y-4 md:space-y-5 lg:space-y-6`. Keep 8 px between task cards. Base the layout breakpoints on rem so a larger browser font can trigger the narrow layout. At a 390 × 844 viewport with the default font size, the seven dates and all three initial upcoming tasks should fit above the bottom bar.
 
 ## Component Patterns
 
 - Theme toggle: segmented 浅色/深色/跟随系统 (Sun/Moon/Monitor icons), active segment `bg-card shadow-xs`, track `bg-secondary rounded-full`
 - Nav item: active `bg-sidebar-accent text-sidebar-accent-foreground font-semibold` + 2px primary left bar; count pill `bg-secondary tabular`; overdue count `pill-date-overdue`
-- Overview: hero row = 今日剩余 (largest), 已完成 + progress ring (primary stroke on `muted` track), 逾期 (`text-date-overdue`); spotlight task below a hairline divider
-- Task card: checkbox → title (bold, foreground) → meta row (priority pill · date pill · note icon) aligned left; completed: strike and muted text
+- Today: lead with 下一件事. A quiet jade landscape echoes the stepped logo. Keep 完成, 改期 and 换一项 close to the task title. Only show 改期 for a store with atomic date updates. The adjacent progress card counts today's tasks only. The separate 逾期 count opens the overdue list. Stack focus and progress on small screens.
+- Upcoming: keep seven days in one row at normal text sizes. Mark high-priority work with a red dot and other work with jade. The date range opens a date picker. The selected day or week, group headers, counts and quick-add default should stay in sync.
+- Quick add: keep the title, date and submit button visible. Reveal priority and notes on focus or when a draft exists. Avoid shifting the target of a click outside the field.
+- Task card: lead with a completion control and the title. Place priority and date beside it where space allows. Give the note one quiet line. Dim completed tasks and strike the title.
 - Priority pills: `pill-priority-high|medium|low` (高/中/低); checkbox border `border-priority-*`; dot `bg-priority-*`
 - Date pills: `pill-date-today` 今天, `pill-date-tomorrow` 明天, `pill-date-overdue` 逾期, else `pill-date-neutral` (mono)
 - Row actions: desktop reveal on hover/focus; mobile always visible

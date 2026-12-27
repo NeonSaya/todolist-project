@@ -19,7 +19,7 @@ export function PrioritySelect({
   return (
     <fieldset
       data-ocid={ocid}
-      className="inline-flex items-center gap-0.5 rounded-full bg-secondary p-0.5 transition-theme"
+      className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-0.5 rounded-full bg-secondary p-0.5 transition-theme"
     >
       <legend className="sr-only">{label}</legend>
       {PRIORITY_ORDER.map((p) => {
@@ -34,7 +34,7 @@ export function PrioritySelect({
             aria-label={`${meta.label}优先级`}
             data-ocid={`${ocid}.${p}.toggle`}
             onClick={() => onChange(p)}
-            className={`focus-ring inline-flex h-8 min-w-10 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-smooth active:scale-95 ${
+            className={`focus-ring inline-flex h-8 min-w-[40px] items-center justify-center gap-[6px] rounded-full px-[12px] text-xs font-semibold transition-smooth active:scale-95 ${
               active
                 ? style.active
                 : "text-muted-foreground hover:bg-card hover:text-foreground"

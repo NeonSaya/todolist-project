@@ -5,6 +5,15 @@ export default {
   darkMode: ["class"],
   content: ["index.html", "src/**/*.{js,ts,jsx,tsx,html,css}"],
   theme: {
+    // Let the layout follow the browser's default text size, like the sidebar.
+    screens: {
+      xs: "22.5rem",
+      sm: "40rem",
+      md: "48rem",
+      lg: "64rem",
+      xl: "80rem",
+      "2xl": "96rem",
+    },
     container: {
       center: true,
       padding: "2rem",

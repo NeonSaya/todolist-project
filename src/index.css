@@ -54,7 +54,7 @@
     --destructive: 0.56 0.185 25;
     --destructive-foreground: 0.985 0.01 25;
 
-    --success: 0.55 0.13 152;
+    --success: 0.515 0.13 152;
     --success-foreground: 0.985 0.01 152;
     --warning: 0.62 0.14 62;
     --warning-foreground: 0.985 0.01 62;
@@ -90,7 +90,7 @@
     --priority-low-edge: 0.86 0.06 238;
     --date-today: 0.5 0.115 172;
     --date-today-soft: 0.95 0.035 172;
-    --date-tomorrow: 0.56 0.11 220;
+    --date-tomorrow: 0.515 0.11 220;
     --date-tomorrow-soft: 0.955 0.025 220;
     --date-overdue: 0.52 0.17 25;
     --date-overdue-soft: 0.955 0.03 25;
@@ -280,6 +280,13 @@
 }
 
 @layer utilities {
+  /* Keep actions exposed on touchscreens, even on a wide tablet. */
+  @media (hover: hover) and (pointer: fine) {
+    .group:not(:hover, :focus-within)
+      > .task-row-actions:not(:has([data-state="open"])) {
+      @apply md:pointer-events-none md:translate-x-1 md:opacity-0;
+    }
+  }
   .transition-smooth {
     transition: var(--transition-smooth);
   }
@@ -319,13 +326,9 @@
   .surface-glass {
     @apply rounded-2xl border border-border shadow-elevated;
     background-color: var(--surface-glass);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
   }
   .surface-bar {
     background-color: var(--surface-bar);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
   }
   .glow-primary {
     @apply shadow-glow;
@@ -357,14 +360,27 @@
   .bg-priority-low {
     background-color: oklch(var(--priority-low));
   }
+  /* A check control needs a stronger outline than the edge of a text pill. */
   .border-priority-high {
-    border-color: oklch(var(--priority-high-edge));
+    border-color: color-mix(
+      in oklch,
+      oklch(var(--priority-high)) 66%,
+      oklch(var(--priority-high-edge))
+    );
   }
   .border-priority-medium {
-    border-color: oklch(var(--priority-medium-edge));
+    border-color: color-mix(
+      in oklch,
+      oklch(var(--priority-medium)) 55%,
+      oklch(var(--priority-medium-edge))
+    );
   }
   .border-priority-low {
-    border-color: oklch(var(--priority-low-edge));
+    border-color: color-mix(
+      in oklch,
+      oklch(var(--priority-low)) 66%,
+      oklch(var(--priority-low-edge))
+    );
   }
   .pill-priority-high {
     color: oklch(var(--priority-high));

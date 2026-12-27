@@ -1,10 +1,10 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Toaster } from "@/components/ui/sonner";
+import type { TaskSearch } from "@/lib/taskSchedule";
 import { isTaskView, parseLocalDate } from "@/lib/tasks";
 import SettingsPage from "@/pages/SettingsPage";
 import SmartAddPage from "@/pages/SmartAddPage";
 import TasksPage from "@/pages/TasksPage";
-import type { TaskView } from "@/types";
 import {
   Navigate,
   RouterProvider,
@@ -19,22 +19,20 @@ const rootRoute = createRootRoute({ component: AppLayout });
 const tasksRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { view: TaskView; day?: string } => {
+  validateSearch: (search: Record<string, unknown>): TaskSearch => {
     const view = isTaskView(search.view) ? search.view : "today";
-    if (
-      view === "upcoming" &&
-      typeof search.day === "string" &&
-      parseLocalDate(search.day)
-    ) {
-      return { view, day: search.day };
+    const result: TaskSearch = { view };
+    if (view === "upcoming") {
+      for (const key of ["day", "week"] as const) {
+        const date = search[key];
+        if (typeof date === "string" && parseLocalDate(date))
+          result[key] = date;
+      }
     }
-    return { view };
+    return result;
   },
   component: function TasksRouteView() {
-    const { view, day } = tasksRoute.useSearch();
-    return <TasksPage view={view} day={day} />;
+    return <TasksPage {...tasksRoute.useSearch()} />;
   },
 });
 

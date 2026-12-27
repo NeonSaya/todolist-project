@@ -27,6 +27,7 @@ interface EditTaskDialogProps {
   task: Task | null;
   today: string;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   onRequestDelete: (task: Task) => void;
 }
 
@@ -34,13 +35,15 @@ export function EditTaskDialog({
   task,
   today,
   onClose,
+  onCloseAutoFocus,
   onRequestDelete,
 }: EditTaskDialogProps) {
   return (
     <Dialog open={!!task} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         data-ocid="tasks.edit.dialog"
-        className="rounded-2xl border-border bg-popover shadow-float sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="max-h-[calc(100dvh-24px)] max-w-[min(28rem,calc(100vw-24px))] grid-cols-[minmax(0,1fr)] overflow-y-auto [&>[data-slot=dialog-close]]:size-[36px] [&>[data-slot=dialog-close]]:right-[8px] [&>[data-slot=dialog-close]]:top-[8px] rounded-2xl border-border bg-popover p-[min(6vw,24px)] shadow-float sm:max-w-md"
       >
         {task && (
           <EditForm
@@ -61,7 +64,7 @@ function EditForm({
   today,
   onClose,
   onRequestDelete,
-}: EditTaskDialogProps & { task: Task }) {
+}: Omit<EditTaskDialogProps, "onCloseAutoFocus"> & { task: Task }) {
   const updateTask = useUpdateTask();
   const [title, setTitle] = useState(task.title);
   const [priority, setPriority] = useState<Priority>(task.priority);
@@ -176,7 +179,7 @@ function EditForm({
         </p>
       )}
 
-      <DialogFooter className="flex-row items-center gap-2 sm:justify-between">
+      <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-between">
         <Button
           type="button"
           variant="ghost"
@@ -187,7 +190,7 @@ function EditForm({
           <Trash2 className="h-4 w-4" aria-hidden />
           删除
         </Button>
-        <div className="flex gap-2">
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
           <Button
             type="button"
             variant="outline"

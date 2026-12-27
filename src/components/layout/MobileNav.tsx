@@ -22,24 +22,24 @@ const SHORT_LABELS = {
 const MORE_VIEWS = ["inbox", "all", "completed"] as const;
 
 const tabBase =
-  "focus-ring flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-smooth active:scale-95";
+  "focus-ring flex min-h-[56px] flex-col items-center justify-center gap-[4px] rounded-xl text-[11px] transition-smooth active:scale-95";
 
 const tile = (active: boolean) =>
-  `relative inline-flex h-7 w-12 items-center justify-center rounded-full transition-smooth ${active ? "bg-sidebar-accent" : ""}`;
+  `relative inline-flex h-[28px] w-[min(48px,15vw)] items-center justify-center rounded-full transition-smooth ${active ? "bg-sidebar-accent" : ""}`;
 
 export function MobileHeader({ onSearch }: { onSearch: () => void }) {
   const { onSettings } = useNavState();
   return (
-    <header className="surface-bar sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-border px-4 transition-theme md:hidden">
+    <header className="surface-bar sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-[6px] border-b border-border px-[min(16px,4vw)] transition-theme md:hidden">
       <Brand compact />
-      <div className="flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-[2px]">
         <button
           type="button"
           aria-label="搜索任务"
           aria-haspopup="dialog"
           data-ocid="nav.search_mobile.button"
           onClick={onSearch}
-          className="focus-ring inline-flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-smooth hover:bg-secondary hover:text-foreground motion-safe:active:scale-95"
+          className="focus-ring inline-flex size-[44px] items-center justify-center rounded-xl text-muted-foreground transition-smooth hover:bg-secondary hover:text-foreground motion-safe:active:scale-95"
         >
           <Search className="size-[18px]" aria-hidden />
         </button>
@@ -49,7 +49,7 @@ export function MobileHeader({ onSearch }: { onSearch: () => void }) {
           data-ocid="nav.settings_mobile.link"
           aria-label="设置"
           aria-current={onSettings ? "page" : undefined}
-          className={`focus-ring inline-flex h-11 w-11 items-center justify-center rounded-xl transition-smooth hover:bg-secondary hover:text-foreground active:scale-95 ${onSettings ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground"}`}
+          className={`focus-ring inline-flex size-[44px] items-center justify-center rounded-xl transition-smooth hover:bg-secondary hover:text-foreground active:scale-95 ${onSettings ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground"}`}
         >
           <Settings2 className="h-[18px] w-[18px]" aria-hidden />
         </Link>
@@ -88,7 +88,7 @@ function TabLink({
         {count > 0 && (
           <span
             aria-hidden
-            className={`tabular absolute -right-1 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold ring-2 ring-background ${badge}`}
+            className={`tabular absolute -right-[4px] -top-[6px] inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-[4px] font-mono text-[10px] font-semibold ring-2 ring-background ${badge}`}
           >
             {count}
           </span>
@@ -119,14 +119,14 @@ export function MobileBottomNav({
         to="/smart-add"
         data-ocid="nav.tab.smart_add.link"
         aria-current={onSmartAdd ? "page" : undefined}
-        className="focus-ring flex min-h-14 flex-col items-center justify-end gap-1 rounded-xl pb-1.5 text-[11px] font-semibold transition-smooth active:scale-95"
+        className="focus-ring flex min-h-[56px] flex-col items-center justify-end gap-[4px] rounded-xl pb-[6px] text-[11px] font-semibold transition-smooth active:scale-95"
       >
         <span
-          className={`bg-primary -mt-5 inline-flex h-12 w-12 items-center justify-center rounded-2xl text-primary-foreground ring-4 ring-background transition-smooth ${onSmartAdd ? "shadow-subtle" : "shadow-elevated"}`}
+          className={`bg-primary -mt-[20px] inline-flex size-[48px] items-center justify-center rounded-2xl text-primary-foreground ring-4 ring-background transition-smooth ${onSmartAdd ? "shadow-subtle" : "shadow-elevated"}`}
         >
-          <Sparkles className="h-5 w-5" aria-hidden />
+          <Sparkles className="size-[20px]" aria-hidden />
         </span>
-        <span className={onSmartAdd ? "text-accent" : "text-foreground"}>
+        <span className={onSmartAdd ? "text-primary" : "text-foreground"}>
           智能添加
         </span>
       </Link>
@@ -153,7 +153,7 @@ export function MobileBottomNav({
           align="end"
           side="top"
           sideOffset={10}
-          className="w-48 rounded-xl p-1.5 shadow-float"
+          className="w-48 max-w-[calc(100vw-24px)] rounded-xl p-1.5 shadow-float"
         >
           {MORE_VIEWS.map((view) => {
             const Icon = VIEW_ICONS[view];

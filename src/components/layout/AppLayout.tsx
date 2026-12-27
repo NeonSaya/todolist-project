@@ -1,13 +1,14 @@
 import { DeleteTaskDialog } from "@/components/tasks/DeleteTaskDialog";
 import { EditTaskDialog } from "@/components/tasks/EditTaskDialog";
 import { TaskSearchDialog } from "@/components/tasks/TaskSearchDialog";
-import { TaskActionsContext } from "@/components/tasks/taskActions";
+import { TaskContext } from "@/components/tasks/taskContext";
 import { useListTasks } from "@/hooks/useQueries";
+import { useSpotlightChoice } from "@/hooks/useSpotlight";
 import { useToday } from "@/hooks/useToday";
 import { viewCounts } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { Outlet } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MobileBottomNav, MobileHeader } from "./MobileNav";
 import { Sidebar } from "./Sidebar";
 
@@ -15,19 +16,42 @@ export function AppLayout() {
   const { data: list, isError } = useListTasks();
   const tasks = list?.tasks;
   const today = useToday();
+  const focus = useSpotlightChoice(tasks, today);
   const counts = useMemo(() => viewCounts(tasks ?? [], today), [tasks, today]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [taskAction, setTaskAction] = useState<{
     type: "edit" | "delete";
     task: Task;
   } | null>(null);
-  const taskActions = useMemo(
-    () => ({
-      edit: (task: Task) => setTaskAction({ type: "edit", task }),
-      remove: (task: Task) => setTaskAction({ type: "delete", task }),
-    }),
-    [],
+  const mainRef = useRef<HTMLElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const taskActions = useMemo(() => {
+    function open(type: "edit" | "delete", task: Task) {
+      const element = document.activeElement;
+      returnTo.current = element instanceof HTMLElement ? element : null;
+      setTaskAction({ type, task });
+    }
+    return {
+      edit: (task: Task) => open("edit", task),
+      remove: (task: Task) => open("delete", task),
+    };
+  }, []);
+  const taskContext = useMemo(
+    () => ({ ...taskActions, today, counts, focus }),
+    [taskActions, today, counts, focus],
   );
+
+  // These controlled dialogs share many triggers. Keep the original one when
+  // the editor hands off to deletion, and use the list if its row disappeared.
+  function restoreTaskFocus(event: Event) {
+    event.preventDefault();
+    const target = returnTo.current;
+    // Both closing animations can finish after a fast edit → delete → Escape.
+    if (taskAction || !target) return;
+    returnTo.current = null;
+    if (target.isConnected && target !== document.body) target.focus();
+    else mainRef.current?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
     function openSearchWithShortcut(event: KeyboardEvent) {
@@ -63,11 +87,15 @@ export function AppLayout() {
       <MobileHeader onSearch={openSearch} />
 
       <div className="flex min-h-dvh flex-col md:pl-64">
-        <main className="flex-1 px-4 pb-28 pt-6 md:px-10 md:pb-14 md:pt-12">
+        <main
+          ref={mainRef}
+          tabIndex={-1}
+          className="flex-1 px-[min(16px,4vw)] pb-28 pt-[min(24px,6vw)] md:px-10 md:pb-14 md:pt-12"
+        >
           <div className="mx-auto w-full max-w-5xl">
-            <TaskActionsContext.Provider value={taskActions}>
+            <TaskContext.Provider value={taskContext}>
               <Outlet />
-            </TaskActionsContext.Provider>
+            </TaskContext.Provider>
           </div>
         </main>
       </div>
@@ -89,15 +117,18 @@ export function AppLayout() {
             current?.type === "edit" ? null : current,
           )
         }
-        onRequestDelete={taskActions.remove}
+        onRequestDelete={(task) => setTaskAction({ type: "delete", task })}
+        onCloseAutoFocus={restoreTaskFocus}
       />
       <DeleteTaskDialog
         task={taskAction?.type === "delete" ? taskAction.task : null}
-        onClose={() =>
+        onCloseAutoFocus={restoreTaskFocus}
+        onClose={(deleted) => {
+          if (deleted) returnTo.current = mainRef.current;
           setTaskAction((current) =>
             current?.type === "delete" ? null : current,
-          )
-        }
+          );
+        }}
       />
     </div>
   );

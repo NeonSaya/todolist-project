@@ -1,31 +1,177 @@
 import { Button } from "@/components/ui/button";
-import { useSetTaskCompleted } from "@/hooks/useQueries";
-import {
-  PRIORITY_META,
-  datePillClass,
-  formatDateChip,
-  spotlightTask,
-  todayProgress,
-} from "@/lib/tasks";
+import { useSpotlight } from "@/hooks/useSpotlight";
+import { useTaskCompletion } from "@/hooks/useTaskCompletion";
+import { todayProgress } from "@/lib/tasks";
 import type { Task } from "@/types";
-import { Check, Crosshair, Sparkles } from "lucide-react";
-import { toast } from "sonner";
-import { PRIORITY_STYLE } from "./priorityStyles";
+import { Link } from "@tanstack/react-router";
+import {
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Compass,
+  Crosshair,
+  Loader2,
+  NotebookPen,
+  Pin,
+} from "lucide-react";
+import { type ReactNode, useRef } from "react";
+import { SpotlightMeta } from "./SpotlightMeta";
+import { SpotlightPicker } from "./SpotlightPicker";
+import { TaskDateAction } from "./TaskScheduleActions";
 
 interface TodayOverviewProps {
   tasks: Task[];
   today: string;
   counts: { today: number; overdue: number };
+  canReschedule: boolean;
   onEdit: (task: Task) => void;
+  onFocusAdd: () => void;
 }
 
-const RADIUS = 27;
+const RADIUS = 26;
 const CIRC = 2 * Math.PI * RADIUS;
 
-function ProgressRing({ percent, done }: { percent: number; done: boolean }) {
+const STAT_CELL =
+  "flex min-w-0 flex-col justify-between rounded-xl px-1.5 py-1";
+const STAT_LABEL =
+  "flex h-4 items-center gap-0.5 whitespace-nowrap text-[11px] font-medium leading-none text-muted-foreground";
+const STAT_VALUE_ROW = "mt-1 flex items-baseline gap-0.5 whitespace-nowrap";
+
+/** Restrained celadon bookmark landscape echoing「拾级成序」. */
+function JadeBookmarkScene({
+  tone = "primary",
+}: { tone?: "primary" | "success" }) {
   return (
     <div
-      className="relative size-16 shrink-0 min-[360px]:size-[72px] md:size-20"
+      aria-hidden="true"
+      className={`pointer-events-none absolute bottom-0 right-0 hidden select-none xs:block xs:w-32 sm:w-40 lg:w-44 xl:w-[252px] ${
+        tone === "success" ? "text-success" : "text-primary"
+      }`}
+    >
+      <svg
+        viewBox="0 0 260 132"
+        fill="none"
+        className="block h-auto w-full opacity-45 sm:opacity-55 lg:opacity-75 xl:opacity-100"
+        aria-hidden="true"
+      >
+        <title>沿石阶看山间日出</title>
+        <circle cx="198" cy="28" r="12" fill="currentColor" opacity="0.08" />
+        <circle
+          cx="198"
+          cy="28"
+          r="12"
+          stroke="currentColor"
+          strokeWidth="1"
+          opacity="0.2"
+        />
+        <path
+          d="M168 47h44"
+          stroke="currentColor"
+          strokeWidth="0.9"
+          strokeLinecap="round"
+          opacity="0.14"
+        />
+
+        <path
+          d="M36 132C74 96 106 76 138 82C164 87 184 68 214 58C230 53 245 55 260 60V132H36Z"
+          fill="currentColor"
+          opacity="0.045"
+        />
+        <path
+          d="M36 132C74 96 106 76 138 82C164 87 184 68 214 58C230 53 245 55 260 60"
+          stroke="currentColor"
+          strokeWidth="1"
+          strokeLinecap="round"
+          opacity="0.14"
+        />
+
+        <path
+          d="M88 132C122 104 148 92 178 96C206 100 228 80 260 72V132H88Z"
+          fill="currentColor"
+          opacity="0.075"
+        />
+        <path
+          d="M88 132C122 104 148 92 178 96C206 100 228 80 260 72"
+          stroke="currentColor"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          opacity="0.22"
+        />
+
+        <path
+          d="M138 132C170 115 208 109 260 112V132H138Z"
+          fill="currentColor"
+          opacity="0.09"
+        />
+
+        <path
+          d="M144 126h20v-11h19v-11h18v-10h14"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.34"
+        />
+        <path
+          d="M154 130h18v-11h19v-11h16"
+          stroke="currentColor"
+          strokeWidth="0.95"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.16"
+        />
+        <circle cx="215" cy="94" r="1.8" fill="currentColor" opacity="0.36" />
+      </svg>
+    </div>
+  );
+}
+
+function SpotlightShell({
+  ocid,
+  borderClass,
+  surfaceClass,
+  spineClass,
+  sceneTone = "primary",
+  children,
+}: {
+  ocid: string;
+  borderClass: string;
+  surfaceClass: string;
+  spineClass: string;
+  sceneTone?: "primary" | "success";
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-ocid={ocid}
+      className={`relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-card transition-theme ${borderClass}`}
+    >
+      <div
+        className={`relative flex flex-1 flex-col px-4 py-4 transition-theme sm:px-5 sm:py-4 lg:py-5 ${surfaceClass}`}
+      >
+        <span
+          className={`absolute inset-y-4 left-0 w-[3px] rounded-r-full transition-theme ${spineClass}`}
+          aria-hidden
+        />
+        <JadeBookmarkScene tone={sceneTone} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function ProgressRing({
+  percent,
+  done,
+  empty,
+}: {
+  percent: number;
+  done: boolean;
+  empty: boolean;
+}) {
+  return (
+    <div
+      className="relative size-12 shrink-0 xs:size-[52px] lg:size-[62px]"
       role="img"
       aria-label={`今日完成进度 ${percent}%`}
       data-ocid="tasks.overview.progress"
@@ -41,27 +187,35 @@ function ProgressRing({ percent, done }: { percent: number; done: boolean }) {
           cy="32"
           r={RADIUS}
           fill="none"
-          strokeWidth="5"
+          strokeWidth="5.5"
           className="stroke-secondary"
         />
-        <circle
-          cx="32"
-          cy="32"
-          r={RADIUS}
-          fill="none"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeDasharray={CIRC}
-          strokeDashoffset={CIRC * (1 - percent / 100)}
-          className={`${done ? "stroke-success" : "stroke-primary"} transition-[stroke-dashoffset] duration-700 ease-out`}
-        />
+        {!empty && (
+          <circle
+            cx="32"
+            cy="32"
+            r={RADIUS}
+            fill="none"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+            strokeDasharray={CIRC}
+            strokeDashoffset={CIRC * (1 - percent / 100)}
+            className={`${done ? "stroke-success" : "stroke-primary"} transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none`}
+          />
+        )}
       </svg>
-      <span className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+      <span className="absolute inset-0 flex items-center justify-center leading-none">
         <span
-          className={`tabular font-display text-base font-bold md:text-lg ${done ? "text-success" : "text-foreground"}`}
+          className={`tabular font-display text-xs font-bold xs:text-[13px] lg:text-[15px] ${
+            empty
+              ? "text-muted-foreground"
+              : done
+                ? "text-success"
+                : "text-foreground"
+          }`}
         >
           {percent}
-          <span className="text-[10px] font-semibold text-muted-foreground">
+          <span className="text-[9px] font-semibold text-muted-foreground lg:text-[10px]">
             %
           </span>
         </span>
@@ -70,169 +224,350 @@ function ProgressRing({ percent, done }: { percent: number; done: boolean }) {
   );
 }
 
-function Stat({
-  label,
-  value,
-  sub,
-  tone,
-  ocid,
+function SpotlightFocus({
+  task,
+  today,
+  candidates,
+  pinned,
+  canReschedule,
+  onChoose,
+  onEdit,
 }: {
-  label: string;
-  value: string | number;
-  sub?: string;
-  tone: string;
-  ocid: string;
+  task: Task;
+  today: string;
+  candidates: Task[];
+  pinned: boolean;
+  canReschedule: boolean;
+  onChoose: (next: Task | null) => void;
+  onEdit: (task: Task) => void;
 }) {
+  const { done, isPending, changeCompletion } = useTaskCompletion(task);
+  const overdue = !!task.date && task.date < today && !done;
+  const showPicker = candidates.length > 1 || pinned;
+  const titleRef = useRef<HTMLButtonElement>(null);
+
   return (
-    <div data-ocid={ocid} className="min-w-0">
-      <dt className="whitespace-nowrap text-xs font-medium text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="mt-1 flex flex-wrap items-baseline gap-x-1">
-        <span
-          className={`tabular font-display text-3xl font-bold leading-none tracking-tight md:text-[2.25rem] ${tone}`}
-        >
-          {value}
-        </span>
-        {sub && (
-          <span className="tabular whitespace-nowrap text-sm font-medium text-muted-foreground">
-            {sub}
+    <SpotlightShell
+      ocid="tasks.spotlight.card"
+      borderClass="border-primary/25"
+      surfaceClass="bg-accent/45"
+      spineClass={overdue ? "bg-destructive" : "bg-primary"}
+      sceneTone="primary"
+    >
+      <div className="relative z-10 min-w-0 lg:pr-28 xl:pr-52">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-primary">
+            <Crosshair
+              className={`size-3.5 shrink-0 ${overdue ? "text-date-overdue" : "text-primary"}`}
+              aria-hidden
+            />
+            下一件事
           </span>
+          {pinned && (
+            <span
+              data-ocid="tasks.spotlight.pinned_badge"
+              className="inline-flex h-5 items-center gap-1 rounded-full bg-primary/10 px-2 text-[11px] font-semibold leading-none text-primary"
+            >
+              <Pin className="size-2.5 shrink-0" aria-hidden />
+              手动选定
+            </span>
+          )}
+          <SpotlightMeta task={task} today={today} done={done} />
+        </div>
+
+        <div className="mt-2 min-w-0">
+          <button
+            ref={titleRef}
+            type="button"
+            onClick={() => onEdit(task)}
+            aria-label={`编辑下一件事：${task.title}`}
+            title={task.title}
+            data-ocid="tasks.spotlight.edit_button"
+            className="focus-ring -mx-1.5 block w-fit min-w-0 max-w-full rounded-lg px-1.5 py-0.5 text-left text-foreground transition-smooth hover:text-primary"
+          >
+            <span
+              className={`font-display line-clamp-2 break-words [overflow-wrap:anywhere] text-xl font-semibold leading-snug tracking-tight sm:text-2xl lg:text-[1.5rem] lg:leading-[1.3] ${
+                done ? "text-muted-foreground line-through" : ""
+              }`}
+            >
+              {task.title}
+            </span>
+          </button>
+
+          {task.note && (
+            <p className="mt-1 flex min-w-0 items-start gap-1.5 text-[13px] leading-relaxed text-muted-foreground">
+              <NotebookPen
+                className="mt-[3px] size-3.5 shrink-0 text-primary/70"
+                aria-hidden
+              />
+              <span className="line-clamp-1 min-w-0 flex-1 break-words [overflow-wrap:anywhere] sm:line-clamp-2">
+                {task.note}
+              </span>
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="relative z-10 mt-3.5 flex flex-wrap items-center gap-1.5 xs:gap-2 lg:mt-auto lg:pt-3.5">
+        <Button
+          type="button"
+          data-ocid="tasks.spotlight.complete_button"
+          disabled={isPending || done}
+          onClick={() => void changeCompletion(true)}
+          className="h-9 rounded-lg px-3 text-sm font-semibold shadow-xs transition-smooth motion-safe:active:scale-[0.98] xs:px-4"
+        >
+          {isPending ? (
+            <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />
+          ) : (
+            <Check className="size-4" strokeWidth={2.5} aria-hidden />
+          )}
+          {done ? "已完成" : "完成"}
+        </Button>
+
+        {canReschedule && (
+          <TaskDateAction task={task} today={today} withLabel />
         )}
-      </dd>
-    </div>
+
+        {showPicker && (
+          <SpotlightPicker
+            candidates={candidates}
+            currentId={task.id}
+            pinned={pinned}
+            today={today}
+            onChoose={(next) => {
+              onChoose(next);
+              // The picker itself disappears after resetting the last candidate.
+              if (!next && candidates.length === 1) titleRef.current?.focus();
+            }}
+          />
+        )}
+      </div>
+    </SpotlightShell>
   );
+}
+
+function SpotlightResting({
+  allDone,
+  onFocusAdd,
+}: { allDone: boolean; onFocusAdd: () => void }) {
+  return (
+    <SpotlightShell
+      ocid="tasks.spotlight.empty_state"
+      borderClass={allDone ? "border-success/30" : "border-primary/20"}
+      surfaceClass={
+        allDone
+          ? "justify-between bg-success-soft"
+          : "justify-between bg-accent/35"
+      }
+      spineClass={allDone ? "bg-success" : "bg-primary/50"}
+      sceneTone={allDone ? "success" : "primary"}
+    >
+      <div className="relative z-10 min-w-0 lg:pr-28 xl:pr-52">
+        <span
+          className={`inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide ${
+            allDone ? "text-success" : "text-primary"
+          }`}
+        >
+          {allDone ? (
+            <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+          ) : (
+            <Compass className="size-3.5 shrink-0" aria-hidden />
+          )}
+          {allDone ? "今日完成" : "下一件事"}
+        </span>
+
+        <h2 className="mt-2 font-display text-lg font-semibold leading-snug text-foreground sm:text-xl">
+          {allDone ? "今天的任务都完成了" : "今天还没有安排"}
+        </h2>
+
+        <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+          {allDone
+            ? "可以休息一下，或者看看接下来的日程。"
+            : "写下想做的第一件事，或从「待安排」里选一项。"}
+        </p>
+      </div>
+
+      <div className="relative z-10 mt-3.5 lg:mt-4">
+        {allDone ? (
+          <Link
+            to="/"
+            search={{ view: "upcoming" }}
+            className="focus-ring inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground shadow-xs transition-smooth hover:border-primary/30 hover:bg-secondary hover:text-primary motion-safe:active:scale-[0.98]"
+          >
+            查看后续安排
+            <ChevronRight
+              className="size-3.5 text-muted-foreground"
+              aria-hidden
+            />
+          </Link>
+        ) : (
+          <Button
+            type="button"
+            onClick={onFocusAdd}
+            data-ocid="tasks.empty.primary_button"
+          >
+            添加今天的任务
+          </Button>
+        )}
+      </div>
+    </SpotlightShell>
+  );
+}
+
+function progressMessage({
+  total,
+  completed,
+  highPending,
+}: ReturnType<typeof todayProgress>) {
+  if (!total) return "今天还没有安排";
+  if (completed === total) return "今天的安排已全部完成";
+  if (highPending) return `还剩 ${highPending} 项高优先任务`;
+  return "今天没有高优先待办";
 }
 
 export function TodayOverview({
   tasks,
   today,
   counts,
+  canReschedule,
   onEdit,
+  onFocusAdd,
 }: TodayOverviewProps) {
   const progress = todayProgress(tasks, today);
-  const spotlight = spotlightTask(tasks, today);
-  const setCompleted = useSetTaskCompleted();
-  const allDone = progress.total > 0 && progress.completed === progress.total;
-
-  const summary =
-    progress.total === 0
-      ? "今天还没有安排任务"
-      : allDone
-        ? "今天的任务全部完成，做得好"
-        : `还剩 ${progress.total - progress.completed} 项，继续保持`;
+  const { candidates, spotlight, pinned, choose } = useSpotlight(tasks, today);
+  const emptyToday = progress.total === 0;
+  const allDone = !emptyToday && progress.completed === progress.total;
+  const compactNumbers =
+    counts.today >= 100 || progress.total >= 100 || counts.overdue >= 100;
+  const statNumberClass = `tabular font-display font-bold leading-none tracking-tight ${
+    compactNumbers ? "text-base lg:text-[17px]" : "text-lg lg:text-xl"
+  }`;
 
   return (
     <section
       data-ocid="tasks.overview.card"
       aria-label="今日概览"
-      className="surface-glass transition-theme overflow-hidden motion-safe:animate-fade-up"
+      className="grid grid-cols-1 gap-2.5 motion-safe:animate-fade-up lg:grid-cols-[minmax(0,1fr)_16.25rem] lg:gap-3.5 xl:grid-cols-[minmax(0,1fr)_17.25rem]"
     >
-      <div className="flex items-center gap-3 px-3.5 py-5 min-[360px]:gap-4 min-[360px]:px-5 md:gap-6 md:px-6">
-        <dl className="grid min-w-0 flex-1 grid-cols-[auto_1fr_auto] gap-2 min-[360px]:grid-cols-3 min-[360px]:gap-3 md:gap-6">
-          <Stat
-            label="今日剩余"
-            value={counts.today}
-            tone="text-foreground"
-            ocid="tasks.overview.pending"
-          />
-          <Stat
-            label="已完成"
-            value={progress.completed}
-            sub={`/ ${progress.total}`}
-            tone="text-success"
-            ocid="tasks.overview.completed"
-          />
-          <Stat
-            label="逾期"
-            value={counts.overdue}
-            tone={
-              counts.overdue > 0 ? "text-date-overdue" : "text-muted-foreground"
-            }
-            ocid="tasks.overview.overdue"
-          />
-        </dl>
-        <div className="flex shrink-0 items-center gap-3 border-l border-border pl-3 min-[360px]:pl-4 md:pl-6">
-          <ProgressRing percent={progress.percent} done={allDone} />
-          <p className="hidden max-w-[8.5rem] text-xs leading-relaxed text-muted-foreground lg:block">
-            {allDone && (
-              <Sparkles
-                className="mb-0.5 mr-1 inline h-3.5 w-3.5 text-success"
-                aria-hidden
-              />
-            )}
-            {summary}
-          </p>
-        </div>
-      </div>
-
       {spotlight ? (
-        <div
-          data-ocid="tasks.spotlight.card"
-          className="flex items-center gap-3 border-t border-border bg-card px-5 py-3 transition-theme md:px-6"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl pill-date-today">
-            <Crosshair className="h-4 w-4" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-              <span>当前焦点</span>
+        <SpotlightFocus
+          task={spotlight}
+          today={today}
+          candidates={candidates}
+          pinned={pinned}
+          canReschedule={canReschedule}
+          onChoose={choose}
+          onEdit={onEdit}
+        />
+      ) : (
+        <SpotlightResting allDone={allDone} onFocusAdd={onFocusAdd} />
+      )}
+
+      <div className="surface-card flex min-w-0 flex-row flex-wrap items-center gap-x-3.5 gap-y-2.5 px-3.5 py-2.5 transition-theme xs:gap-x-4 xs:px-4 lg:flex-col lg:flex-nowrap lg:items-stretch lg:justify-between lg:gap-3 lg:p-4">
+        <div className="flex shrink-0 items-center gap-3">
+          <ProgressRing
+            percent={progress.percent}
+            done={allDone}
+            empty={emptyToday}
+          />
+          <div className="hidden min-w-0 lg:block">
+            <p className="text-sm font-semibold leading-snug text-foreground">
+              今日进度
+            </p>
+            <p
+              className={`mt-0.5 line-clamp-2 text-xs leading-snug ${
+                allDone && counts.overdue === 0
+                  ? "font-medium text-success"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {progressMessage(progress)}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid min-w-[min(100%,11rem)] flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,3rem),1fr))] gap-1 xs:gap-1.5 lg:min-w-0 lg:flex-none lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] lg:border-t lg:border-border lg:pt-3">
+          <div data-ocid="tasks.overview.pending" className={STAT_CELL}>
+            <span className={STAT_LABEL}>今日剩余</span>
+            <span className={STAT_VALUE_ROW}>
               <span
-                className={`rounded-full px-1.5 py-px text-[10px] font-semibold ${PRIORITY_STYLE[spotlight.priority].pill}`}
+                className={`${statNumberClass} ${
+                  counts.today > 0 ? "text-foreground" : "text-muted-foreground"
+                }`}
               >
-                {PRIORITY_META[spotlight.priority].label}优先
+                {counts.today}
               </span>
-              {spotlight.date && (
+            </span>
+          </div>
+
+          <div data-ocid="tasks.overview.completed" className={STAT_CELL}>
+            <span className={STAT_LABEL}>已完成</span>
+            <span className={STAT_VALUE_ROW}>
+              <span
+                className={`${statNumberClass} ${
+                  progress.completed > 0
+                    ? "text-success"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {progress.completed}
+              </span>
+              {!emptyToday && (
                 <span
-                  className={`tabular rounded-full px-1.5 py-px text-[10px] font-semibold ${datePillClass(spotlight.date, today)}`}
+                  className={`tabular font-medium leading-none text-muted-foreground ${
+                    compactNumbers ? "text-[10px]" : "text-[11px]"
+                  }`}
                 >
-                  {spotlight.date < today && "逾期 · "}
-                  {formatDateChip(spotlight.date, today)}
+                  /{progress.total}
                 </span>
               )}
-            </div>
-            <button
-              type="button"
-              onClick={() => onEdit(spotlight)}
-              data-ocid="tasks.spotlight.edit_button"
-              className="focus-ring mt-0.5 block max-w-full truncate rounded text-left text-[15px] font-semibold text-foreground transition-smooth hover:text-primary"
-            >
-              {spotlight.title}
-            </button>
+            </span>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            data-ocid="tasks.spotlight.complete_button"
-            disabled={setCompleted.isPending}
-            onClick={() =>
-              setCompleted.mutate(
-                { id: spotlight.id, completed: true },
-                {
-                  onSuccess: () => toast.success("完成一项重点任务"),
-                  onError: (err) =>
-                    toast.error("更新失败", {
-                      description: err.message || "请稍后重试",
-                    }),
-                },
-              )
+
+          <Link
+            to="/"
+            search={{ view: "overdue" }}
+            data-ocid="tasks.overview.overdue"
+            aria-label={
+              counts.overdue > 0
+                ? `逾期 ${counts.overdue} 项，查看已逾期任务`
+                : "逾期 0 项，查看已逾期视图"
             }
-            className="h-9 shrink-0 rounded-full px-3.5 text-primary transition-smooth hover:border-primary/40 hover:bg-primary/10 hover:text-primary active:scale-95"
+            className={`focus-ring group/overdue transition-smooth motion-safe:active:scale-[0.98] ${STAT_CELL} ${
+              counts.overdue > 0
+                ? "bg-overdue-soft hover:bg-destructive/15"
+                : "hover:bg-secondary"
+            }`}
           >
-            <Check className="h-4 w-4" aria-hidden />
-            完成
-          </Button>
+            <span className={STAT_LABEL}>
+              <span
+                className={counts.overdue > 0 ? "text-date-overdue" : undefined}
+              >
+                逾期
+              </span>
+              <ChevronRight
+                className={`size-3 shrink-0 transition-transform motion-safe:group-hover/overdue:translate-x-0.5 ${
+                  counts.overdue > 0
+                    ? "text-date-overdue"
+                    : "text-muted-foreground/70"
+                }`}
+                aria-hidden
+              />
+            </span>
+            <span className={STAT_VALUE_ROW}>
+              <span
+                className={`${statNumberClass} ${
+                  counts.overdue > 0
+                    ? "text-date-overdue"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {counts.overdue}
+              </span>
+            </span>
+          </Link>
         </div>
-      ) : (
-        <p
-          data-ocid="tasks.spotlight.empty_state"
-          className="flex items-center gap-2 border-t border-border bg-card px-5 py-3 text-xs text-muted-foreground transition-theme md:px-6"
-        >
-          <Check className="h-3.5 w-3.5 text-success" aria-hidden />
-          暂无紧迫的重点任务，可以从容安排接下来的事。
-        </p>
-      )}
+      </div>
     </section>
   );
 }
