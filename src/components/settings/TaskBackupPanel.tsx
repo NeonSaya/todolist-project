@@ -14,6 +14,7 @@ import {
   parseTaskBackup,
   serializeTaskBackup,
 } from "@/lib/taskBackup";
+import { BackupConflictError } from "@/lib/taskStore/types";
 import { todayString } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,6 +25,7 @@ import { toast } from "sonner";
 interface BackupSelection {
   name: string;
   backup: TaskBackup;
+  expectedTasks: readonly Task[];
 }
 
 const backupDateFormat = new Intl.DateTimeFormat("zh-CN", {
@@ -82,9 +84,11 @@ export function TaskBackupPanel() {
     setPending("read");
     try {
       const backup = parseTaskBackup(await file.text());
-      await refetch({ throwOnError: true });
+      const { data: latest } = await refetch({ throwOnError: true });
+      if (!latest?.canBackUp) throw new Error("无法读取本地任务清单");
       restore.reset();
-      setSelection({ name: file.name, backup });
+      // A background refetch must not silently approve a different list.
+      setSelection({ name: file.name, backup, expectedTasks: latest.tasks });
     } catch (error) {
       setFileError(error instanceof Error ? error.message : "无法读取备份文件");
     } finally {
@@ -125,12 +129,19 @@ export function TaskBackupPanel() {
   const { tasks } = list;
   const completed = tasks.filter((task) => task.completed).length;
   const incoming = selection?.backup.tasks.length ?? 0;
+  const incomingRepeats =
+    selection?.backup.tasks.filter((task) => task.repeat).length ?? 0;
 
   function confirmRestore() {
     if (!selection || restore.isPending) return;
     restore.mutate(
-      { tasks: selection.backup.tasks, expectedTasks: tasks },
+      { tasks: selection.backup.tasks, expectedTasks: selection.expectedTasks },
       {
+        onError: (error) => {
+          if (error instanceof BackupConflictError) {
+            setSelection({ ...selection, expectedTasks: error.currentTasks });
+          }
+        },
         onSuccess: () => {
           setSelection(null);
           toast.success(`已恢复 ${incoming} 项任务`, {
@@ -190,7 +201,9 @@ export function TaskBackupPanel() {
               导出备份
             </h3>
             <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted-foreground">
-              下载 JSON 文件，保存任务日期、优先级、备注和完成记录。
+              下载 JSON 文件，保存任务日期、重复规则、优先级、备注和完成记录。
+              {tasks.some((task) => task.repeat) &&
+                "含重复任务的备份需使用拾序 v0.6.0 或更高版本恢复。"}
             </p>
             <Button
               type="button"
@@ -268,7 +281,8 @@ export function TaskBackupPanel() {
               恢复这份备份？
             </AlertDialogTitle>
             <AlertDialogDescription className="leading-relaxed">
-              将用备份中的 {incoming} 项任务替换当前的 {tasks.length} 项任务。
+              将用备份中的 {incoming} 项任务替换当前的{" "}
+              {selection?.expectedTasks.length ?? tasks.length} 项任务。
               可以先取消并下载当前清单的备份。
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -294,6 +308,7 @@ export function TaskBackupPanel() {
                       .length
                   }{" "}
                   项已完成
+                  {incomingRepeats > 0 && ` · ${incomingRepeats} 项重复任务`}
                 </p>
               </div>
             </div>

@@ -1,6 +1,8 @@
 import { DateField } from "@/components/tasks/DateField";
 import { PrioritySelect } from "@/components/tasks/PrioritySelect";
+import { RepeatField } from "@/components/tasks/RepeatField";
 import { Checkbox } from "@/components/ui/checkbox";
+import { repeatAfterMove } from "@/lib/repeat";
 import { TASK_NOTE_MAX_LENGTH, TASK_TITLE_MAX_LENGTH } from "@/types";
 import { Trash2 } from "lucide-react";
 import { useId } from "react";
@@ -10,6 +12,7 @@ interface SuggestionRowProps {
   item: EditableSuggestion;
   index: number;
   today: string;
+  canRepeat: boolean;
   onChange: (patch: Partial<EditableSuggestion>) => void;
   onRemove: () => void;
 }
@@ -19,6 +22,7 @@ export function SuggestionRow({
   item,
   index,
   today,
+  canRepeat,
   onChange,
   onRemove,
 }: SuggestionRowProps) {
@@ -91,10 +95,30 @@ export function SuggestionRow({
             />
             <DateField
               value={item.date}
-              onChange={(date) => onChange({ date })}
+              repeat={item.repeat}
+              onChange={(date) =>
+                onChange({
+                  date,
+                  repeat:
+                    item.repeat && date
+                      ? repeatAfterMove(item.repeat, item.date, date)
+                      : item.repeat,
+                })
+              }
               today={today}
               ocid={`${ocid}.date`}
             />
+            {canRepeat && (
+              <RepeatField
+                value={item.repeat ?? null}
+                today={today}
+                date={item.date}
+                ocid={`${ocid}.repeat`}
+                onChange={(repeat, resolvedDate) =>
+                  onChange({ repeat, date: resolvedDate ?? item.date })
+                }
+              />
+            )}
           </div>
           <label htmlFor={noteId} className="sr-only">
             备注

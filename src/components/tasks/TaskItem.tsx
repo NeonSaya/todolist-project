@@ -1,13 +1,17 @@
 import { useTaskCompletion } from "@/hooks/useTaskCompletion";
+import { nextRepeatDate } from "@/lib/repeat";
 import {
   PRIORITY_META,
   datePillClass,
   dateState,
   formatDateChip,
+  formatWeekday,
+  parseLocalDate,
 } from "@/lib/tasks";
-import { Priority, type Task } from "@/types";
-import { Check, NotebookPen, Pencil, Trash2 } from "lucide-react";
+import { Priority, type RepeatRule, type Task } from "@/types";
+import { ArrowRight, Check, NotebookPen, Pencil, Trash2 } from "lucide-react";
 import { memo } from "react";
+import { RepeatBadge } from "./RepeatBadge";
 import { TaskDateAction, TaskScheduleActions } from "./TaskScheduleActions";
 import { PRIORITY_STYLE } from "./priorityStyles";
 
@@ -18,12 +22,38 @@ interface TaskItemProps {
   showDate: boolean;
   showScheduleActions: boolean;
   canReschedule: boolean;
+  recurringView?: boolean;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
 }
 
 const chip =
   "tabular inline-flex min-h-[1.1875rem] items-center gap-1 rounded-full py-0.5 text-[0.6875rem] leading-none transition-smooth";
+
+function nextScheduleTitle({
+  validDate,
+  overdue,
+  nextDate,
+  nextLabel,
+  repeat,
+}: {
+  validDate: string | null;
+  overdue: boolean;
+  nextDate: string | null;
+  nextLabel: string;
+  repeat: RepeatRule;
+}): string {
+  if (!validDate) return "请先设置日期，完成本次后才会自动生成下一次";
+  if (!nextDate) return "下次日期超出范围，请先关闭重复再完成";
+  if (overdue) {
+    return `已逾期，完成本次后跳过错过周期，下次为 ${nextLabel}`;
+  }
+  const nextDay = Number(nextDate.slice(8));
+  if (typeof repeat.anchorDay === "number" && nextDay < repeat.anchorDay) {
+    return `完成本次后生成下一次 ${nextLabel}（当月不足 ${repeat.anchorDay} 日，顺调至月末）`;
+  }
+  return `完成本次后生成下一次：${nextLabel}`;
+}
 
 export const TaskItem = memo(function TaskItem({
   task,
@@ -32,20 +62,41 @@ export const TaskItem = memo(function TaskItem({
   showDate,
   showScheduleActions,
   canReschedule,
+  recurringView = false,
   onEdit,
   onDelete,
 }: TaskItemProps) {
   const { done, isPending, changeCompletion } = useTaskCompletion(task);
   const meta = PRIORITY_META[task.priority];
   const style = PRIORITY_STYLE[task.priority];
+  const repeat = task.repeat ?? null;
+  const showRecurringDetail = Boolean(recurringView && repeat);
+  const validDate = task.date && parseLocalDate(task.date) ? task.date : null;
   const state = dateState(task.date, today, done);
   const overdue = state === "overdue";
-  const showDateChip = !!task.date && (showDate || overdue);
+  const showDateChip =
+    !showRecurringDetail && !!task.date && (showDate || overdue);
   const showQuickDateAction = canReschedule && !showScheduleActions && !done;
+  const nextDate =
+    showRecurringDetail && repeat && validDate && !done
+      ? nextRepeatDate(repeat, validDate, today)
+      : null;
+  const nextWeekday = nextDate ? formatWeekday(nextDate) : "";
+  const nextLabel = nextDate
+    ? `${formatDateChip(nextDate, today)}${nextWeekday ? ` ${nextWeekday}` : ""}`
+    : "";
+  const scheduleTitle =
+    showRecurringDetail && repeat && !done
+      ? nextScheduleTitle({ validDate, overdue, nextDate, nextLabel, repeat })
+      : undefined;
 
   return (
     <div
-      className={`group relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 overflow-hidden rounded-xl border px-3 py-2.5 transition-smooth xs:grid-cols-[auto_minmax(0,1fr)_auto] xs:gap-y-2.5 md:gap-x-3 md:px-3.5 ${
+      className={`group relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1.5 overflow-hidden rounded-xl border px-3 py-2.5 transition-smooth md:gap-x-3 md:px-3.5 ${
+        showRecurringDetail
+          ? "xs:grid-cols-[auto_minmax(0,1fr)_auto] xs:gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+          : "xs:grid-cols-[auto_minmax(0,1fr)_auto] xs:gap-y-2.5"
+      } ${
         done
           ? "border-border bg-muted shadow-none"
           : "surface-card surface-card-hover"
@@ -127,6 +178,9 @@ export const TaskItem = memo(function TaskItem({
               {formatDateChip(task.date, today)}
             </span>
           )}
+          {!showRecurringDetail && (
+            <RepeatBadge repeat={repeat} date={task.date} done={done} />
+          )}
         </span>
 
         {task.note && (
@@ -137,7 +191,63 @@ export const TaskItem = memo(function TaskItem({
         )}
       </div>
 
-      <div className="task-row-actions col-span-full row-start-2 -mb-1.5 -mr-1.5 -mt-1 flex max-w-full flex-wrap items-center justify-end transition-smooth xs:col-span-1 xs:col-start-3 xs:row-start-1 xs:-my-[7px] xs:flex-nowrap xs:justify-start md:-my-[5px] md:-mr-1">
+      {showRecurringDetail && repeat && (
+        <div
+          title={scheduleTitle}
+          className="col-start-2 row-start-2 flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 xs:col-[2/-1] lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:self-center lg:justify-end lg:pl-2"
+        >
+          <RepeatBadge repeat={repeat} date={task.date} done={done} />
+
+          <span
+            className={`${chip} px-2 ${
+              done || !task.date
+                ? "pill-date-neutral font-medium opacity-75"
+                : `${datePillClass(task.date, today, done)} ${
+                    overdue ? "font-semibold" : "font-medium"
+                  }`
+            }`}
+          >
+            <span className="sr-only">当前日期：</span>
+            {overdue && "逾期 · "}
+            {task.date ? formatDateChip(task.date, today) : "无日期"}
+          </span>
+
+          {nextDate ? (
+            <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-muted-foreground">
+              <ArrowRight
+                className="size-3 shrink-0 text-primary/70"
+                aria-hidden
+              />
+              <span className="sr-only">下次：</span>
+              <time
+                dateTime={nextDate}
+                className="tabular whitespace-nowrap font-medium text-foreground"
+              >
+                {formatDateChip(nextDate, today)}
+              </time>
+              {nextWeekday && (
+                <span className="shrink-0 whitespace-nowrap text-[0.6875rem] text-muted-foreground">
+                  {nextWeekday}
+                </span>
+              )}
+            </span>
+          ) : (
+            !done && (
+              <span className="text-[0.6875rem] text-muted-foreground">
+                {!validDate ? "需先设日期" : "需先关闭重复再完成"}
+              </span>
+            )
+          )}
+        </div>
+      )}
+
+      <div
+        className={`task-row-actions col-span-full ${
+          showRecurringDetail
+            ? "row-start-3 lg:col-start-4 lg:self-center"
+            : "row-start-2"
+        } -mb-1.5 -mr-1.5 -mt-1 flex max-w-full flex-wrap items-center justify-end transition-smooth xs:col-span-1 xs:col-start-3 xs:row-start-1 xs:-my-[7px] xs:flex-nowrap xs:justify-start md:-my-[5px] md:-mr-1`}
+      >
         {showQuickDateAction && <TaskDateAction task={task} today={today} />}
         <button
           type="button"

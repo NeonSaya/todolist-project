@@ -81,6 +81,17 @@ function buildGroups(
       },
     ].filter((g) => g.tasks.length > 0);
   }
+  if (view === "recurring") {
+    return [
+      {
+        key: view,
+        title: "当前任务",
+        ariaLabel: "当前重复任务",
+        dot: "bg-primary",
+        tasks,
+      },
+    ];
+  }
   return [{ key: view, dot: "", tasks }];
 }
 
@@ -113,6 +124,7 @@ export function TaskList({
               index={position}
               today={today}
               showDate={view !== "upcoming" && view !== "today"}
+              recurringView={view === "recurring"}
               showScheduleActions={showScheduleActions}
               canReschedule={canReschedule}
               onEdit={onEdit}

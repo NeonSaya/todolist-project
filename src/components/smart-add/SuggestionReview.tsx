@@ -9,6 +9,7 @@ interface SuggestionReviewProps {
   items: EditableSuggestion[];
   source: PreviewSource;
   today: string;
+  canRepeat: boolean;
   saving: boolean;
   onChange: (id: string, patch: Partial<EditableSuggestion>) => void;
   onRemove: (id: string) => void;
@@ -22,6 +23,7 @@ export function SuggestionReview({
   items,
   source,
   today,
+  canRepeat,
   saving,
   onChange,
   onRemove,
@@ -31,6 +33,9 @@ export function SuggestionReview({
 }: SuggestionReviewProps) {
   const checkedCount = items.filter((i) => i.checked).length;
   const addable = items.filter((i) => i.checked && i.title.trim()).length;
+  const recurring = items.filter(
+    (i) => i.checked && i.title.trim() && i.repeat,
+  ).length;
   const allChecked = checkedCount === items.length && items.length > 0;
   const someChecked = checkedCount > 0 && !allChecked;
   const toolbar = useRef<HTMLDivElement>(null);
@@ -83,6 +88,7 @@ export function SuggestionReview({
             {items.length - checkedCount > 0 && (
               <> · 跳过 {items.length - checkedCount} 条</>
             )}
+            {recurring > 0 && <> · {recurring} 条重复任务</>}
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
@@ -141,6 +147,7 @@ export function SuggestionReview({
               item={item}
               index={i + 1}
               today={today}
+              canRepeat={canRepeat}
               onChange={(patch) => onChange(item.id, patch)}
               onRemove={() => onRemove(item.id)}
             />

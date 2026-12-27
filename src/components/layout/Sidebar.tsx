@@ -34,8 +34,13 @@ function SectionLabel({ children }: { children: string }) {
 
 export function Sidebar({
   counts,
+  canRepeat,
   onSearch,
-}: { counts: Record<TaskView, number>; onSearch: () => void }) {
+}: {
+  counts: Record<TaskView, number>;
+  canRepeat: boolean;
+  onSearch: () => void;
+}) {
   const { activeView, onSmartAdd, onSettings } = useNavState();
   const { isConfigured } = useAiConfig();
   const searchShortcut = navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K";
@@ -70,6 +75,7 @@ export function Sidebar({
       <nav aria-label="任务视图" className="mt-5 flex flex-col gap-0.5">
         <SectionLabel>视图</SectionLabel>
         {TASK_VIEWS.map((view) => {
+          if (view === "recurring" && !canRepeat) return null;
           const Icon = VIEW_ICONS[view];
           const active = activeView === view;
           const iconTone = active

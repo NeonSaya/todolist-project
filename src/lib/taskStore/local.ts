@@ -1,7 +1,18 @@
-import { addDays, parseLocalDate } from "@/lib/tasks";
+import {
+  canRepeatFrom,
+  isRepeatRule,
+  nextRepeatDate,
+  sameRepeat,
+} from "@/lib/repeat";
+import { addDays, parseLocalDate, todayString } from "@/lib/tasks";
 import { Priority, type Task, type TaskFields } from "@/types";
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import { TASK_NOT_FOUND, type TaskStore } from "./types";
+import {
+  BackupConflictError,
+  TASK_NOT_FOUND,
+  type TaskCompletion,
+  type TaskStore,
+} from "./types";
 
 interface TaskList {
   nextId: bigint;
@@ -98,6 +109,9 @@ function validate(fields: TaskFields, position = ""): TaskFields {
   const title = fields.title.trim();
   if (!title) throw new Error(`${position}标题不能为空`);
   validateDate(fields.date, position);
+  if (fields.repeat != null && !canRepeatFrom(fields.repeat, fields.date)) {
+    throw new Error(`${position}请检查重复规则和首次日期`);
+  }
   return { ...fields, title };
 }
 
@@ -140,6 +154,7 @@ function sameTask(task: Task, expected: Task): boolean {
     task.title === expected.title &&
     task.priority === expected.priority &&
     task.date === expected.date &&
+    sameRepeat(task.repeat, expected.repeat) &&
     task.note === expected.note &&
     task.completed === expected.completed &&
     task.createdAt === expected.createdAt &&
@@ -148,6 +163,7 @@ function sameTask(task: Task, expected: Task): boolean {
 }
 
 export const localTaskStore: TaskStore = {
+  supportsRepeat: true,
   async list(today) {
     try {
       const db = await getDatabase();
@@ -171,18 +187,42 @@ export const localTaskStore: TaskStore = {
       return clean.map((task) => append(list, task, createdAt));
     });
   },
-  async update(id, fields) {
+  async update(id, fields, expected) {
     const clean = validate(fields);
-    return change((list) => Object.assign(findTask(list, id), clean));
+    return change((list) => {
+      const task = findTask(list, id);
+      // The editor saves all fields, including ones the user didn't touch.
+      if (!sameTask(task, expected)) {
+        throw new Error("任务已在其他窗口更改，请重新打开后再编辑");
+      }
+      if (task.completed && clean.repeat)
+        throw new Error("已完成的记录不能设置重复");
+      return Object.assign(task, clean);
+    });
   },
-  async reschedule({ id, expectedDate, date }) {
+  async reschedule({ id, expectedDate, expectedRepeat, date, repeat }) {
     validateDate(date);
     return change((list) => {
       const task = findTask(list, id);
-      if (task.completed || (task.date ?? null) !== expectedDate) {
+      if (
+        task.completed ||
+        (task.date ?? null) !== expectedDate ||
+        !sameRepeat(task.repeat, expectedRepeat)
+      ) {
         throw new Error("任务日期或完成状态已变化，请按当前任务重新安排");
       }
+      if (
+        task.repeat &&
+        (!date || task.repeat.frequency !== repeat?.frequency)
+      ) {
+        throw new Error("请先在编辑中关闭重复，再移除日期");
+      }
+      if (repeat && !isRepeatRule(repeat, date)) {
+        throw new Error("请检查重复规则和日期");
+      }
       task.date = date;
+      // A skip can reach the last possible date; undo can restore its rule.
+      task.repeat = canRepeatFrom(repeat, date) ? repeat : null;
       return task;
     });
   },
@@ -192,33 +232,67 @@ export const localTaskStore: TaskStore = {
         list.tasks.length !== expectedTasks.length ||
         !list.tasks.every((task, index) => sameTask(task, expectedTasks[index]))
       ) {
-        throw new Error("当前清单有新改动，请核对后再确认恢复");
+        throw new BackupConflictError(list.tasks);
       }
       // Fresh IDs keep actions from other windows tied to the old tasks.
       list.tasks = tasks.map((task) => ({ ...task, id: list.nextId++ }));
     });
   },
-  async complete(id, completed, expected) {
+  async complete(id, completed, expected, undoNext) {
     return change((list) => {
       const task = findTask(list, id);
       if (
-        expected &&
-        (task.completed !== expected.completed ||
-          task.completedAt !== expected.completedAt)
+        task.completed !== expected.completed ||
+        task.completedAt !== expected.completedAt
       ) {
         throw new Error("完成记录已变化，已保留最新状态");
       }
-      if (task.completed !== completed) {
-        task.completed = completed;
-        task.completedAt = completed ? completionTime(list) : null;
+      if (task.completed === completed) return { task };
+      if (
+        (task.repeat || expected.repeat || undoNext) &&
+        !sameTask(task, expected)
+      ) {
+        throw new Error("重复任务已更改，请核对后重试");
       }
-      return task;
+      let next: TaskCompletion["next"];
+      if (completed && task.repeat) {
+        const { title, note, priority, repeat } = task;
+        const date =
+          task.date && nextRepeatDate(repeat, task.date, todayString());
+        if (!date) throw new Error("下次日期超出范围，请先关闭重复");
+        // Transfer the rule to exactly one new pending occurrence. Manually
+        // reopening the completed record must not create a parallel series.
+        const nextRule = canRepeatFrom(repeat, date) ? repeat : null;
+        next = {
+          task: append(
+            list,
+            { title, note, priority, date, repeat: nextRule },
+            now(),
+          ),
+          rule: repeat,
+        };
+        task.repeat = null;
+      } else if (!completed && undoNext) {
+        const index = list.tasks.findIndex(
+          (item) => item.id === undoNext.task.id,
+        );
+        if (index < 0 || !sameTask(list.tasks[index], undoNext.task)) {
+          throw new Error("下一次任务已更改，已保留两条记录");
+        }
+        list.tasks.splice(index, 1);
+        task.repeat = undoNext.rule;
+      }
+      task.completed = completed;
+      task.completedAt = completed ? completionTime(list) : null;
+      return { task, next };
     });
   },
-  async remove(id) {
+  async remove(id, expected) {
     await change((list) => {
       const index = list.tasks.findIndex((task) => task.id === id);
       if (index < 0) throw new Error(TASK_NOT_FOUND);
+      if (!sameTask(list.tasks[index], expected))
+        throw new Error("任务已更改，请重新确认删除");
       list.tasks.splice(index, 1);
     });
   },

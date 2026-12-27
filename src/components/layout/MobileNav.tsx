@@ -19,7 +19,7 @@ const SHORT_LABELS = {
   overdue: "逾期",
 };
 
-const MORE_VIEWS = ["inbox", "all", "completed"] as const;
+const MORE_VIEWS = ["inbox", "recurring", "all", "completed"] as const;
 
 const tabBase =
   "focus-ring flex min-h-[56px] flex-col items-center justify-center gap-[4px] rounded-xl text-[11px] transition-smooth active:scale-95";
@@ -101,7 +101,8 @@ function TabLink({
 
 export function MobileBottomNav({
   counts,
-}: { counts: Record<TaskView, number> }) {
+  canRepeat,
+}: { counts: Record<TaskView, number>; canRepeat: boolean }) {
   const { activeView, onSmartAdd, onSettings } = useNavState();
   const moreActive =
     onSettings || MORE_VIEWS.some((view) => view === activeView);
@@ -156,6 +157,7 @@ export function MobileBottomNav({
           className="w-48 max-w-[calc(100vw-24px)] rounded-xl p-1.5 shadow-float"
         >
           {MORE_VIEWS.map((view) => {
+            if (view === "recurring" && !canRepeat) return null;
             const Icon = VIEW_ICONS[view];
             const active = activeView === view;
             return (

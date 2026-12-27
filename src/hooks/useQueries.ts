@@ -1,11 +1,12 @@
 import { getTaskStore } from "@/lib/taskStore";
 import type {
   TaskBackupRestore,
+  TaskCompletion,
   TaskDateChange,
   TaskStore,
 } from "@/lib/taskStore/types";
 import { todayString } from "@/lib/tasks";
-import type { Task, TaskFields, TaskId } from "@/types";
+import type { Task, TaskFields } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const tasksKey = ["tasks"] as const;
@@ -19,6 +20,7 @@ export function useListTasks() {
         tasks: await store.list(todayString()),
         canReschedule: typeof store.reschedule === "function",
         canBackUp: typeof store.restoreBackup === "function",
+        canRepeat: !!store.supportsRepeat,
       };
     },
   });
@@ -47,8 +49,8 @@ export function useCreateTasks() {
 
 export function useUpdateTask() {
   return useTaskMutation(
-    (store, { id, ...fields }: TaskFields & { id: TaskId }) =>
-      store.update(id, fields),
+    (store, { expected, ...fields }: TaskFields & { expected: Task }) =>
+      store.update(expected.id, fields, expected),
   );
 }
 
@@ -68,11 +70,17 @@ export function useRestoreTaskBackup() {
 
 export function useSetTaskCompleted() {
   return useTaskMutation(
-    (store, { task, completed }: { task: Task; completed: boolean }) =>
-      store.complete(task.id, completed, task),
+    (
+      store,
+      {
+        task,
+        completed,
+        undoNext,
+      }: { task: Task; completed: boolean; undoNext?: TaskCompletion["next"] },
+    ) => store.complete(task.id, completed, task, undoNext),
   );
 }
 
 export function useDeleteTask() {
-  return useTaskMutation((store, id: TaskId) => store.remove(id));
+  return useTaskMutation((store, task: Task) => store.remove(task.id, task));
 }

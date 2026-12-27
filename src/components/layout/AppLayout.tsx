@@ -15,6 +15,7 @@ import { Sidebar } from "./Sidebar";
 export function AppLayout() {
   const { data: list, isError } = useListTasks();
   const tasks = list?.tasks;
+  const canRepeat = !!list?.canRepeat;
   const today = useToday();
   const focus = useSpotlightChoice(tasks, today);
   const counts = useMemo(() => viewCounts(tasks ?? [], today), [tasks, today]);
@@ -37,8 +38,8 @@ export function AppLayout() {
     };
   }, []);
   const taskContext = useMemo(
-    () => ({ ...taskActions, today, counts, focus }),
-    [taskActions, today, counts, focus],
+    () => ({ ...taskActions, today, counts, focus, canRepeat }),
+    [taskActions, today, counts, focus, canRepeat],
   );
 
   // These controlled dialogs share many triggers. Keep the original one when
@@ -83,7 +84,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-dvh">
-      <Sidebar counts={counts} onSearch={openSearch} />
+      <Sidebar counts={counts} canRepeat={canRepeat} onSearch={openSearch} />
       <MobileHeader onSearch={openSearch} />
 
       <div className="flex min-h-dvh flex-col md:pl-64">
@@ -100,7 +101,7 @@ export function AppLayout() {
         </main>
       </div>
 
-      <MobileBottomNav counts={counts} />
+      <MobileBottomNav counts={counts} canRepeat={canRepeat} />
       <TaskSearchDialog
         open={searchOpen}
         onOpenChange={setSearchOpen}
@@ -111,6 +112,7 @@ export function AppLayout() {
       />
       <EditTaskDialog
         task={taskAction?.type === "edit" ? taskAction.task : null}
+        canRepeat={canRepeat}
         today={today}
         onClose={() =>
           setTaskAction((current) =>

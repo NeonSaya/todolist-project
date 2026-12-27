@@ -4,12 +4,27 @@ export type TaskId = bigint;
 export const TASK_TITLE_MAX_LENGTH = 200;
 export const TASK_NOTE_MAX_LENGTH = 1000;
 
+export type RepeatFrequency =
+  | "daily"
+  | "weekdays"
+  | "weekly"
+  | "biweekly"
+  | "monthly"
+  | "yearly";
+
+export interface RepeatRule {
+  frequency: RepeatFrequency;
+  /** Keeps Jan 31 → Feb 28 → Mar 31 and leap birthdays on their original day. */
+  anchorDay?: number;
+}
+
 /** Views shown in the sidebar and kept in the URL as `?view=`. */
 export type TaskView =
   | "today"
   | "upcoming"
   | "overdue"
   | "inbox"
+  | "recurring"
   | "all"
   | "completed";
 
@@ -19,6 +34,7 @@ export interface TaskFields {
   priority: Priority;
   date: string | null;
   note: string | null;
+  repeat?: RepeatRule | null;
 }
 
 export interface Task extends TaskFields {

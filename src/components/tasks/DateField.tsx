@@ -4,12 +4,19 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  makeRepeat,
+  nextRepeatDate,
+  repeatAfterMove,
+  repeatLabel,
+} from "@/lib/repeat";
+import {
   addDays,
   datePillClass,
   formatDateChip,
   formatDayHeading,
   parseLocalDate,
 } from "@/lib/tasks";
+import type { RepeatRule } from "@/types";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { type ReactElement, type Ref, useId, useState } from "react";
 
@@ -20,9 +27,14 @@ interface DateFieldProps {
   ocid: string;
   trigger?: ReactElement;
   disabled?: boolean;
+  repeat?: RepeatRule | null;
+  skip?: { date: string; onSelect: () => void };
+  originalDate?: string | null;
+  originalRepeat?: RepeatRule | null;
   purpose?: "edit" | "jump";
   contentRef?: Ref<HTMLDivElement>;
-  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Date chip that opens quick choices plus a precise date input. */
@@ -33,11 +45,18 @@ export function DateField({
   ocid,
   trigger,
   disabled,
+  repeat,
+  skip,
+  originalDate = value,
+  originalRepeat = repeat,
   purpose = "edit",
   contentRef,
-  defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
 }: DateFieldProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
   const jumping = purpose === "jump";
 
   const pick = (next: string | null) => {
@@ -80,6 +99,18 @@ export function DateField({
           value={value}
           ocid={ocid}
           jumping={jumping}
+          repeat={repeat}
+          originalDate={originalDate}
+          originalRepeat={originalRepeat}
+          skip={
+            skip && {
+              date: skip.date,
+              onSelect: () => {
+                skip.onSelect();
+                setOpen(false);
+              },
+            }
+          }
           pick={pick}
         />
       </PopoverContent>
@@ -93,23 +124,45 @@ function DateChoices({
   value,
   ocid,
   jumping,
+  repeat,
+  originalDate,
+  originalRepeat,
+  skip,
   pick,
-}: Pick<DateFieldProps, "today" | "value" | "ocid"> & {
+}: Pick<
+  DateFieldProps,
+  | "today"
+  | "value"
+  | "ocid"
+  | "skip"
+  | "repeat"
+  | "originalDate"
+  | "originalRepeat"
+> & {
+  originalDate: string | null;
   jumping: boolean;
   pick: (date: string | null) => void;
 }) {
   const [draft, setDraft] = useState(value ?? "");
   const [edited, setEdited] = useState(false);
   const inputId = useId();
+  const allowClear = !repeat;
   const tomorrow = addDays(today, 1);
   const choices = [
     { label: "今天", value: today },
     { label: "明天", value: tomorrow },
     { label: "一周后", value: addDays(today, 7) },
-    { label: "无日期", value: null },
+    ...(skip ? [] : [{ label: "无日期", value: null }]),
   ].filter(({ value }) => !jumping || (value && value > today));
   // Incomplete native date inputs also report "". Clearing is an explicit quick choice.
-  const validDraft = !!parseLocalDate(draft) && (!jumping || draft > today);
+  const validDate = !!parseLocalDate(draft) && (!jumping || draft > today);
+  const draftRule =
+    repeat && validDate
+      ? repeatAfterMove(repeat, value, draft, originalDate, originalRepeat)
+      : null;
+  const next = draftRule && nextRepeatDate(draftRule, draft, today);
+  const outOfRange = !!draftRule && !next;
+  const validDraft = validDate && !outOfRange;
   return (
     <>
       <p className="px-1 pb-2 text-xs font-medium tracking-wider text-muted-foreground">
@@ -123,8 +176,9 @@ function DateChoices({
               key={c.label}
               type="button"
               onClick={() => pick(c.value)}
+              disabled={c.value === null && !allowClear}
               aria-pressed={active}
-              className={`focus-ring flex h-12 flex-col items-start justify-center rounded-xl px-[min(3vw,12px)] text-left transition-smooth active:scale-[0.98] ${
+              className={`focus-ring flex h-12 flex-col items-start justify-center rounded-xl px-[min(3vw,12px)] text-left transition-smooth active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${
                 active
                   ? "bg-primary text-primary-foreground shadow-xs"
                   : "bg-secondary text-foreground hover:bg-muted hover:shadow-xs"
@@ -134,11 +188,28 @@ function DateChoices({
               <span
                 className={`tabular font-mono text-[11px] ${active ? "opacity-80" : "text-muted-foreground"}`}
               >
-                {c.value?.slice(5) ?? "随时"}
+                {c.value?.slice(5) ?? (allowClear ? "随时" : "需先关闭重复")}
               </span>
             </button>
           );
         })}
+        {skip && (
+          <button
+            type="button"
+            data-ocid={`${ocid}.skip`}
+            aria-label={`跳过本次，移到${formatDayHeading(skip.date, today)}`}
+            onClick={skip.onSelect}
+            className="focus-ring flex min-h-12 flex-col items-start justify-center rounded-xl bg-accent px-[min(3vw,12px)] text-left text-accent-foreground transition-smooth hover:bg-primary/15 motion-safe:active:scale-[0.98]"
+          >
+            <span className="text-sm font-semibold">跳过本次</span>
+            <time
+              dateTime={skip.date}
+              className="tabular font-mono text-[11px]"
+            >
+              → {formatDateChip(skip.date, today)}
+            </time>
+          </button>
+        )}
       </div>
       <div className="mt-3 space-y-1.5 border-t border-border pt-3">
         <label
@@ -169,9 +240,22 @@ function DateChoices({
         />
         {edited && !validDraft && (
           <p role="alert" className="px-1 text-xs text-destructive">
-            {jumping
-              ? "请选择明天或以后的日期"
-              : "请填完整日期，或选择「无日期」"}
+            {outOfRange
+              ? "下一次日期超出可用范围，请改选更早的日期"
+              : jumping
+                ? "请选择明天或以后的日期"
+                : allowClear
+                  ? "请填完整日期，或选择「无日期」"
+                  : "请填完整日期"}
+          </p>
+        )}
+        {edited && draftRule && next && draft !== value && (
+          <p
+            aria-live="polite"
+            className="px-1 text-xs leading-relaxed text-muted-foreground"
+          >
+            {repeatLabel(draftRule, draft)} · 下次{" "}
+            {formatDayHeading(next, today)}
           </p>
         )}
         <button

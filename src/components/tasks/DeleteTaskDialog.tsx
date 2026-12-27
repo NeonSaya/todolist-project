@@ -12,6 +12,7 @@ import { useDeleteTask } from "@/hooks/useQueries";
 import type { Task } from "@/types";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { RepeatBadge } from "./RepeatBadge";
 
 interface DeleteTaskDialogProps {
   task: Task | null;
@@ -25,10 +26,11 @@ export function DeleteTaskDialog({
   onCloseAutoFocus,
 }: DeleteTaskDialogProps) {
   const deleteTask = useDeleteTask();
+  const activeRepeat = task && !task.completed ? (task.repeat ?? null) : null;
 
   const confirm = () => {
     if (!task) return;
-    deleteTask.mutate(task.id, {
+    deleteTask.mutate(task, {
       onSuccess: () => {
         toast.success("任务已删除", { description: task.title });
         onClose(true);
@@ -55,8 +57,25 @@ export function DeleteTaskDialog({
           <AlertDialogTitle className="font-display text-xl font-semibold">
             删除这个任务？
           </AlertDialogTitle>
-          <AlertDialogDescription className="[overflow-wrap:anywhere]">
-            「{task?.title}」将被永久删除，此操作无法撤销。
+          {activeRepeat && (
+            <div className="pt-0.5 max-sm:flex max-sm:justify-center">
+              <RepeatBadge repeat={activeRepeat} date={task?.date} />
+            </div>
+          )}
+          <AlertDialogDescription className="space-y-1.5 [overflow-wrap:anywhere]">
+            {activeRepeat ? (
+              <>
+                <span className="block">
+                  删除「{task?.title}
+                  」将移除本次待办并停止后续重复，此操作无法撤销。
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  此前已完成的历史记录不受影响，仍保留在「已完成」中。
+                </span>
+              </>
+            ) : (
+              <>「{task?.title}」将被永久删除，此操作无法撤销。</>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="gap-2">

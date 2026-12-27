@@ -15,6 +15,7 @@ import {
 import type { Task } from "@/types";
 import { ChevronRight, Search, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { RepeatBadge } from "./RepeatBadge";
 
 interface TaskSearchDialogProps {
   open: boolean;
@@ -162,6 +163,13 @@ export function TaskSearchDialog({
                           ? formatDateChip(task.date, today)
                           : "无日期"}
                       </span>
+                      {!task.completed && (
+                        <RepeatBadge
+                          repeat={task.repeat}
+                          date={task.date}
+                          className="font-semibold"
+                        />
+                      )}
                     </span>
                   </span>
                   <ChevronRight

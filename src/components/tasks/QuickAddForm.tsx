@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useCreateTask } from "@/hooks/useQueries";
 import { useQuickAddFocus } from "@/hooks/useQuickAddFocus";
+import { makeRepeat, nextRepeatDate, repeatLabel } from "@/lib/repeat";
 import {
   addDays,
   datePillClass,
@@ -9,10 +10,13 @@ import {
 } from "@/lib/tasks";
 import {
   Priority,
+  type RepeatFrequency,
+  type RepeatRule,
   TASK_NOTE_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
   type TaskView,
 } from "@/types";
+import { useNavigate } from "@tanstack/react-router";
 import {
   CalendarDays,
   CornerDownLeft,
@@ -31,9 +35,11 @@ import {
 import { toast } from "sonner";
 import { DateField } from "./DateField";
 import { PrioritySelect } from "./PrioritySelect";
+import { RepeatField } from "./RepeatField";
 
 interface QuickAddFormProps {
   view: TaskView;
+  canRepeat: boolean;
   today: string;
   selectedDay?: string;
   defaultDay?: string;
@@ -42,13 +48,14 @@ interface QuickAddFormProps {
 }
 
 function defaultDateFor(view: TaskView, today: string): string | null {
-  if (view === "today") return today;
+  if (view === "today" || view === "recurring") return today;
   if (view === "upcoming") return addDays(today, 1);
   return null;
 }
 
 export function QuickAddForm({
   view,
+  canRepeat,
   today,
   selectedDay,
   defaultDay,
@@ -56,11 +63,14 @@ export function QuickAddForm({
   inputRef,
 }: QuickAddFormProps) {
   const createTask = useCreateTask();
+  const navigate = useNavigate();
   const inputId = useId();
   const noteId = useId();
   const errorId = useId();
   const formRef = useRef<HTMLFormElement | null>(null);
   const dateContentRef = useRef<HTMLDivElement | null>(null);
+  const repeatContentRef = useRef<HTMLDivElement | null>(null);
+  const repeatTriggerRef = useRef<HTMLButtonElement | null>(null);
   const noteInputRef = useRef<HTMLInputElement | null>(null);
   const isComposingRef = useRef(false);
   const savingRef = useRef(false);
@@ -73,8 +83,13 @@ export function QuickAddForm({
   const [customDate, setCustomDate] = useState<string | null | undefined>(
     undefined,
   );
+  const [frequency, setFrequency] = useState<RepeatFrequency | null>(null);
+  const [repeatOpen, setRepeatOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [repeatError, setRepeatError] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const defaultDate = selectedDay ?? defaultDay ?? defaultDateFor(view, today);
 
   // Reset only the manual date override when the view, target day/week, or add request changes.
   const [prevContext, setPrevContext] = useState({
@@ -90,22 +105,38 @@ export function QuickAddForm({
     prevContext.addRequest !== addRequest
   ) {
     setPrevContext({ view, selectedDay, defaultDay, addRequest });
-    setCustomDate(undefined);
+    // A draft with an explicit frequency still needs a date in undated views.
+    const previousDate =
+      customDate ??
+      prevContext.selectedDay ??
+      prevContext.defaultDay ??
+      defaultDateFor(prevContext.view, today);
+    setCustomDate(
+      frequency && !defaultDate ? (previousDate ?? today) : undefined,
+    );
+    setRepeatOpen(false);
     setError(null);
+    setRepeatError(false);
   }
 
   const { focused, beginSave, requestNoteFocus, formFocusProps } =
     useQuickAddFocus({
       formRef,
       popoverRef: dateContentRef,
+      extraPopoverRef: repeatContentRef,
       inputRef,
       noteInputRef,
       showNote,
       saving,
     });
 
-  const defaultDate = selectedDay ?? defaultDay ?? defaultDateFor(view, today);
   const effectiveDate = customDate === undefined ? defaultDate : customDate;
+  // Derive anchorDay from effectiveDate so midnight rollovers keep draft monthly/yearly rules valid.
+  const activeRepeat =
+    canRepeat && frequency && effectiveDate
+      ? makeRepeat(frequency, effectiveDate)
+      : null;
+  const requireRepeat = canRepeat && view === "recurring";
 
   const hasDraft =
     title.length > 0 ||
@@ -113,12 +144,43 @@ export function QuickAddForm({
     showNote ||
     priority !== Priority.medium ||
     effectiveDate !== defaultDate ||
+    activeRepeat !== null ||
     error !== null;
-  const expanded = focused || hasDraft;
+  const expanded = focused || hasDraft || repeatOpen;
+
+  // Let Enter save a filled draft after a choice. Avoid reopening the
+  // on-screen keyboard on touch devices unless a title is still needed.
+  const focusDraft = () => {
+    if (!title.trim() || !window.matchMedia("(pointer: coarse)").matches) {
+      inputRef.current?.focus();
+    }
+  };
 
   const handleDateChange = (next: string | null) => {
     if (savingRef.current) return;
+    if (activeRepeat && next === null) return;
     setCustomDate(next === defaultDate ? undefined : next);
+    if (repeatError && activeRepeat) {
+      setRepeatError(false);
+      setError(null);
+    }
+    if (title.trim()) focusDraft();
+  };
+
+  const handleRepeatChange = (
+    nextRule: RepeatRule | null,
+    resolvedDate?: string,
+  ) => {
+    if (savingRef.current) return;
+    setFrequency(nextRule?.frequency ?? null);
+    if (nextRule && !effectiveDate && resolvedDate) {
+      setCustomDate(resolvedDate === defaultDate ? undefined : resolvedDate);
+    }
+    if (repeatError) {
+      setRepeatError(false);
+      setError(null);
+    }
+    focusDraft();
   };
 
   const handleKeyDownCapture = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -145,8 +207,25 @@ export function QuickAddForm({
     const captured = title.trim();
     const capturedNote = note.trim();
     if (!captured) {
+      setRepeatError(false);
       setError("请先输入任务内容");
       inputRef.current?.focus();
+      return;
+    }
+    if (requireRepeat && !activeRepeat) {
+      setRepeatError(true);
+      setError("请先选择重复频率，再保存重复任务");
+      repeatTriggerRef.current?.focus();
+      return;
+    }
+    if (
+      activeRepeat &&
+      effectiveDate &&
+      !nextRepeatDate(activeRepeat, effectiveDate, today)
+    ) {
+      setRepeatError(true);
+      setError("下一次日期超出可用范围，请调整日期或重复频率");
+      repeatTriggerRef.current?.focus();
       return;
     }
 
@@ -154,19 +233,37 @@ export function QuickAddForm({
     savingRef.current = true;
     setSaving(true);
     setError(null);
+    setRepeatError(false);
     try {
       await createTask.mutateAsync({
         title: captured,
         priority,
         date: effectiveDate,
         note: capturedNote ? capturedNote : null,
+        repeat: activeRepeat,
       });
       setTitle("");
       setNote("");
       setShowNote(false);
       setPriority(Priority.medium);
       setCustomDate(undefined);
-      toast.success("已添加任务", { description: captured });
+      setFrequency(null);
+      setRepeatOpen(false);
+      if (activeRepeat && effectiveDate) {
+        toast.success("已添加重复任务", {
+          description: `${captured} · ${repeatLabel(activeRepeat, effectiveDate)}`,
+          action:
+            view !== "recurring"
+              ? {
+                  label: "查看重复任务",
+                  onClick: () =>
+                    void navigate({ to: "/", search: { view: "recurring" } }),
+                }
+              : undefined,
+        });
+      } else {
+        toast.success("已添加任务", { description: captured });
+      }
       restoreFocus();
     } catch (err) {
       const message =
@@ -178,6 +275,26 @@ export function QuickAddForm({
       setSaving(false);
     }
   };
+
+  // Keep the required picker mounted between the title and date. Moving a
+  // focused trigger while expanding the form would drop keyboard activation.
+  const repeatField = canRepeat && (
+    <RepeatField
+      compact
+      value={activeRepeat}
+      date={effectiveDate}
+      today={today}
+      onChange={handleRepeatChange}
+      open={repeatOpen}
+      onOpenChange={setRepeatOpen}
+      disabled={saving}
+      required={requireRepeat}
+      errorId={repeatError && error ? errorId : undefined}
+      ocid="tasks.add.repeat"
+      triggerRef={repeatTriggerRef}
+      contentRef={repeatContentRef}
+    />
+  );
 
   return (
     <form
@@ -214,24 +331,27 @@ export function QuickAddForm({
             data-ocid="tasks.add.input"
             value={title}
             readOnly={saving}
-            aria-invalid={error ? true : undefined}
+            aria-invalid={error && !repeatError ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             maxLength={TASK_TITLE_MAX_LENGTH}
             onChange={(e) => {
               if (savingRef.current) return;
               setTitle(e.target.value);
-              if (error) setError(null);
+              if (error && !repeatError) setError(null);
             }}
-            placeholder="添加任务…"
+            placeholder={requireRepeat ? "添加重复任务…" : "添加任务…"}
             className="h-9 min-w-0 flex-1 bg-transparent px-1 text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground sm:h-10"
           />
         </div>
 
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          {requireRepeat && repeatField}
+
           <DateField
             value={effectiveDate}
             onChange={handleDateChange}
             disabled={saving}
+            repeat={activeRepeat}
             today={today}
             ocid="tasks.add.date"
             contentRef={dateContentRef}
@@ -290,7 +410,7 @@ export function QuickAddForm({
           }}
           className="space-y-2 border-t border-border px-2.5 pb-2.5 pt-2 motion-safe:animate-fade-up sm:px-3"
         >
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <fieldset disabled={saving} className="min-w-0 disabled:opacity-60">
               <PrioritySelect
                 value={priority}
@@ -300,6 +420,9 @@ export function QuickAddForm({
                 ocid="tasks.add.priority"
               />
             </fieldset>
+
+            {!requireRepeat && repeatField}
+
             <button
               type="button"
               data-ocid="tasks.add.note.toggle"
@@ -307,7 +430,7 @@ export function QuickAddForm({
               aria-controls={showNote ? noteId : undefined}
               disabled={saving}
               onClick={toggleNote}
-              className={`focus-ring inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-smooth disabled:opacity-50 motion-safe:active:scale-95 ${
+              className={`focus-ring inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-smooth disabled:opacity-50 motion-safe:active:scale-95 ${
                 showNote || note
                   ? "border-primary/35 bg-primary/10 text-primary"
                   : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"

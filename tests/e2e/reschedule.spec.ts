@@ -75,15 +75,21 @@ test("另一窗口改期后，旧撤销不会覆盖新日期", async ({ context,
 
   const other = await context.newPage();
   await other.clock.setFixedTime(SUNDAY);
-  await other.goto("/?view=overdue");
+  await scheduleActions(page).getByRole("button", { name: "今天" }).click();
+  await expect(page.getByText("已安排到今天", { exact: true })).toBeVisible();
+
+  // The second edit must start from the first window's saved date. A stale
+  // editor would correctly be rejected before we get to test the old undo.
+  await other.goto("/?view=all");
   await taskButton(other).click();
   const edit = other.getByRole("dialog", { name: "编辑任务" });
+  await expect(
+    edit.getByTestId("tasks.edit.date.open_modal_button"),
+  ).toHaveText("今天");
   await edit.getByLabel(/^备注/).fill("已核对账单金额");
   await edit.getByTestId("tasks.edit.date.open_modal_button").click();
   await other.getByRole("button", { name: /^明天/ }).click();
 
-  await scheduleActions(page).getByRole("button", { name: "今天" }).click();
-  await expect(page.getByText("已安排到今天", { exact: true })).toBeVisible();
   await edit.getByRole("button", { name: "保存", exact: true }).click();
   await expect(edit).toBeHidden();
 

@@ -1,15 +1,16 @@
 import { PRIORITY_META, datePillClass, formatDateChip } from "@/lib/tasks";
 import type { Task } from "@/types";
+import { RepeatBadge } from "./RepeatBadge";
 import { PRIORITY_STYLE } from "./priorityStyles";
 
 interface SpotlightMetaProps {
-  task: Pick<Task, "priority" | "date">;
+  task: Pick<Task, "priority" | "date" | "repeat">;
   today: string;
   done?: boolean;
   compact?: boolean;
 }
 
-/** Shared priority and due-date pills for the spotlight card and picker. */
+/** Shared priority, due-date and repeat pills for the spotlight card and picker. */
 export function SpotlightMeta({
   task,
   today,
@@ -38,6 +39,13 @@ export function SpotlightMeta({
           {formatDateChip(task.date, today)}
         </span>
       )}
+      <RepeatBadge
+        repeat={task.repeat}
+        date={task.date}
+        done={done}
+        compact={compact}
+        className={compact ? "font-semibold" : "min-h-5 font-semibold"}
+      />
     </>
   );
 }

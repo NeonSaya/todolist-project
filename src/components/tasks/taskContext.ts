@@ -4,6 +4,7 @@ import { createContext, useContext } from "react";
 
 interface TaskContextValue {
   today: string;
+  canRepeat: boolean;
   counts: Record<TaskView, number>;
   focus: ReturnType<typeof useSpotlightChoice>;
   edit: (task: Task) => void;

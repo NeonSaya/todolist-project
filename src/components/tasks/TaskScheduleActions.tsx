@@ -1,4 +1,5 @@
 import { useRescheduleTask } from "@/hooks/useQueries";
+import { makeRepeat, nextRepeatDate, repeatLabel } from "@/lib/repeat";
 import { addDays, formatDateChip } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { CalendarClock, ChevronDown, Loader2 } from "lucide-react";
@@ -12,50 +13,88 @@ const actionClass =
 const neutralAction =
   "border-border bg-card text-foreground hover:border-primary/30 hover:bg-secondary hover:text-primary";
 
-function useTaskSchedule(task: Task, today: string) {
+function useTaskSchedule(current: Task, today: string, initiallyOpen = false) {
+  // Keep the draft and the write precondition on the same snapshot. A refetch
+  // while the picker is open must not approve a different date or cadence.
+  const [editing, setEditing] = useState(initiallyOpen ? current : null);
+  const task = editing ?? current;
   const reschedule = useRescheduleTask();
   const { focus } = useTaskContext();
+  const nextDate =
+    task.repeat && task.date && nextRepeatDate(task.repeat, task.date, today);
 
   async function saveDate(
     date: string | null,
-    expectedDate: string | null,
-    undo?: { restore?: () => void },
+    previous: Task,
+    action: "move" | "skip" | "undo",
+    restore?: () => void,
   ) {
-    if (date === expectedDate) return;
+    if (date === previous.date) return;
     try {
-      const restore = focus.remember(task);
+      const restoreChoice = focus.remember(task);
       const saved = await reschedule.mutateAsync({
         id: task.id,
         date,
-        expectedDate,
+        expectedDate: previous.date,
+        expectedRepeat: previous.repeat,
+        repeat:
+          action !== "move"
+            ? task.repeat
+            : previous.repeat && date
+              ? makeRepeat(previous.repeat.frequency, date)
+              : null,
       });
-      if (undo) {
-        undo.restore?.();
+      if (action === "undo") {
+        restore?.();
         toast.success("已撤销改期", { description: saved.title });
         return;
       }
       toast.success(
-        date ? `已安排到${formatDateChip(date, today)}` : "已移入待安排",
+        action === "skip" && date
+          ? `已跳过本次，下次 ${formatDateChip(date, today)}`
+          : date
+            ? `已安排到${formatDateChip(date, today)}`
+            : "已移入待安排",
         {
-          description: saved.title,
+          description:
+            saved.repeat && saved.date
+              ? `${saved.title} · ${repeatLabel(saved.repeat, saved.date)}`
+              : saved.title,
           action: {
             label: "撤销",
-            onClick: () => void saveDate(expectedDate, date, { restore }),
+            onClick: () =>
+              void saveDate(task.date, saved, "undo", restoreChoice),
           },
         },
       );
     } catch (error) {
-      toast.error(undo ? "撤销失败" : "改期失败", {
+      toast.error(action === "undo" ? "撤销失败" : "改期失败", {
         description: error instanceof Error ? error.message : "请稍后重试",
       });
     }
   }
 
   function pickDate(date: string | null) {
-    if (!reschedule.isPending) void saveDate(date, task.date ?? null);
+    if (!reschedule.isPending) void saveDate(date, task, "move");
   }
 
-  return { pickDate, isPending: reschedule.isPending };
+  const skip = nextDate
+    ? { date: nextDate, onSelect: () => void saveDate(nextDate, task, "skip") }
+    : undefined;
+  return {
+    pickDate,
+    isPending: reschedule.isPending,
+    dateField: {
+      open: !!editing,
+      onOpenChange: (open: boolean) => setEditing(open ? current : null),
+      value: task.date,
+      repeat: task.repeat,
+      skip,
+      onChange: pickDate,
+      disabled: reschedule.isPending,
+      today,
+    },
+  };
 }
 
 /** A compact rescheduling shortcut for regular rows and the spotlight. */
@@ -115,14 +154,10 @@ function TaskDatePopover({
   trigger: ReactElement;
   withLabel: boolean;
 }) {
-  const { pickDate, isPending } = useTaskSchedule(task, today);
+  const { dateField } = useTaskSchedule(task, today, !withLabel);
   return (
     <DateField
-      defaultOpen={!withLabel}
-      value={task.date}
-      onChange={pickDate}
-      disabled={isPending}
-      today={today}
+      {...dateField}
       ocid={withLabel ? "tasks.spotlight.date" : "tasks.row.date"}
       trigger={trigger}
     />
@@ -133,7 +168,7 @@ export const TaskScheduleActions = memo(function TaskScheduleActions({
   task,
   today,
 }: { task: Task; today: string }) {
-  const { pickDate, isPending } = useTaskSchedule(task, today);
+  const { pickDate, isPending, dateField } = useTaskSchedule(task, today);
   const tomorrow = addDays(today, 1);
 
   return (
@@ -169,9 +204,7 @@ export const TaskScheduleActions = memo(function TaskScheduleActions({
         明天
       </button>
       <DateField
-        value={task.date ?? null}
-        onChange={pickDate}
-        today={today}
+        {...dateField}
         ocid="tasks.schedule.date"
         trigger={
           <button type="button" className={`${actionClass} ${neutralAction}`}>

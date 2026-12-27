@@ -113,6 +113,7 @@ test("验证接口、解析、修订及批量保存选中的建议", async ({ pa
           date: "下周三",
           priority: "高",
           note: "带方案",
+          repeat: { frequency: "weekly" },
         },
         { title: "暂缓的任务", date: "2027-02-290", priority: "low" },
         { title: "整理联系人", date: null, priority: "medium" },
@@ -146,6 +147,10 @@ test("验证接口、解析、修订及批量保存选中的建议", async ({ pa
   await expect(
     page.getByTestId("smart_add.suggestion.1.date.open_modal_button"),
   ).toHaveAccessibleName("日期：11月25日 周三");
+  // Untrusted model output cannot opt the user into an ongoing series.
+  await expect(
+    page.getByTestId("smart_add.suggestion.1.repeat.trigger"),
+  ).toHaveAccessibleName("重复：不重复");
   await page
     .getByTestId("smart_add.suggestion.input.1")
     .fill("提交修订后的活动计划");
@@ -158,6 +163,9 @@ test("验证接口、解析、修订及批量保存选中的建议", async ({ pa
   );
 
   await page.getByTestId("nav.view.upcoming.link").click();
+  await expect(page.getByTestId("nav.view.recurring.link")).toHaveText(
+    "重复任务",
+  );
   await expect(
     page.getByRole("button", { name: "提交修订后的活动计划", exact: true }),
   ).toBeVisible();

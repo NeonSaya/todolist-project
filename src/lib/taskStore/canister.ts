@@ -14,6 +14,7 @@ function optional(value: string | null): [] | [string] {
 }
 
 function encode(fields: TaskFields): TaskInput {
+  if (fields.repeat) throw new Error("共享清单暂不支持重复任务");
   return {
     title: fields.title,
     priority: { [fields.priority]: null } as TaskInput["priority"],
@@ -86,7 +87,9 @@ export async function createCanisterTaskStore(
       );
     },
     async complete(id, completed) {
-      return decode(unwrap(await actor.setTaskCompleted(id, completed)));
+      return {
+        task: decode(unwrap(await actor.setTaskCompleted(id, completed))),
+      };
     },
     async remove(id) {
       if (!(await actor.deleteTask(id))) throw new Error(TASK_NOT_FOUND);

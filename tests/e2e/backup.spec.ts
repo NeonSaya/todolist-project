@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { type Page, expect, test } from "@playwright/test";
+import { parseTaskBackup, serializeTaskBackup } from "../../src/lib/taskBackup";
 
 const SUNDAY = new Date("2026-11-22T14:00:00+08:00");
 const sourceKey = "sk-source-backup-test";
@@ -44,6 +45,42 @@ function backupFile(tasks: unknown[], version = 1) {
     ),
   };
 }
+
+test("第 2 版备份只保留任务字段，重复规则中的额外配置不会随清单迁移", () => {
+  const repeat = { frequency: "yearly", anchorDay: 29 };
+  const task = {
+    title: "纪念日",
+    priority: "low",
+    date: "2027-02-28",
+    note: null,
+    completed: false,
+    createdAt: "1000000",
+    completedAt: null,
+  };
+  const file = backupFile(
+    [{ ...task, apiKey: sourceKey, repeat: { ...repeat, apiKey: sourceKey } }],
+    2,
+  );
+  const parsed = parseTaskBackup(file.buffer.toString("utf8"));
+  expect(parsed.tasks).toEqual([{ ...task, createdAt: 1000000n, repeat }]);
+  const copy = serializeTaskBackup([{ ...parsed.tasks[0], id: 1n }]);
+  expect(JSON.parse(copy)).toMatchObject({
+    version: 2,
+    tasks: [{ ...task, repeat }],
+  });
+  expect(copy).not.toContain(sourceKey);
+  for (const invalid of [
+    { ...task, repeat, completed: true, completedAt: "2000000" },
+    { ...task, repeat, date: null },
+    { ...task, repeat: { ...repeat, anchorDay: 30 } },
+    { ...task, date: "9999-12-31", repeat: { frequency: "daily" } },
+    { ...task, date: "9999-02-28", repeat },
+  ]) {
+    expect(() =>
+      parseTaskBackup(backupFile([invalid], 2).buffer.toString("utf8")),
+    ).toThrow("第 1 项任务的重复规则无效");
+  }
+});
 
 test("备份可在独立浏览器会话间迁移任务，API Key 留在各自会话", async ({
   page,
@@ -145,7 +182,7 @@ test("拒绝损坏的备份和无效任务日期，原有任务仍可导出", as
     buffer: Buffer.from("{"),
   });
   await expect(page.getByRole("alert")).toContainText("无法读取 JSON");
-  await fileInput(page).setInputFiles(backupFile([], 2));
+  await fileInput(page).setInputFiles(backupFile([], 999));
   await expect(page.getByRole("alert")).toContainText("当前版本无法读取");
   await fileInput(page).setInputFiles(
     backupFile([

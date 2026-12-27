@@ -102,6 +102,31 @@ test("两个窗口离线同时添加任务，重新打开都在", async ({ conte
   await expect(taskButton(page, "准备明日便当")).toBeVisible();
 });
 
+test("另一窗口已经改期时，旧编辑表单不会悄悄覆盖新日期", async ({
+  page,
+  context,
+}) => {
+  await context.clock.setFixedTime(SUNDAY);
+  const title = "整理本周的工作计划";
+  await page.goto("/?view=all");
+  await taskButton(page, title).click();
+  await page.getByTestId("tasks.edit.input").fill("修改中的工作计划");
+  const other = await context.newPage();
+  await other.goto("/?view=all");
+  await other.getByRole("button", { name: `改期：${title}` }).press("Enter");
+  await other.getByRole("button", { name: /^明天/ }).click();
+  await expect(other.getByText("已安排到明天")).toBeVisible();
+  await page.getByTestId("tasks.edit.save_button").click();
+  await expect(page.getByTestId("tasks.edit.error_state")).toContainText(
+    "其他窗口",
+  );
+  await expect(page.getByTestId("tasks.edit.input")).toHaveValue(
+    "修改中的工作计划",
+  );
+  await page.goto("/?view=upcoming");
+  await expect(taskButton(page, title)).toBeVisible();
+});
+
 test("本地写入失败后保留表单，重试只创建一次", async ({ page }) => {
   await page.goto("/?view=upcoming");
   const title = page.getByRole("textbox", { name: "新任务标题" });

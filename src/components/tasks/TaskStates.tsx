@@ -146,7 +146,7 @@ export function TasksError({
 }
 
 const EMPTY: Record<
-  Exclude<TaskView, "today">,
+  Exclude<TaskView, "today" | "recurring">,
   {
     icon: typeof CalendarPlus;
     tone: "primary" | "success";
@@ -205,7 +205,7 @@ export function TasksEmpty({
   today,
   onFocusAdd,
 }: {
-  view: Exclude<TaskView, "today">;
+  view: Exclude<TaskView, "today" | "recurring">;
   day?: string;
   week?: string;
   today: string;

@@ -8,8 +8,8 @@ import {
   type PreviewSource,
   toEditable,
 } from "@/components/smart-add/types";
+import { useTaskContext } from "@/components/tasks/taskContext";
 import { useCreateTasks } from "@/hooks/useQueries";
-import { useToday } from "@/hooks/useToday";
 import { analyzeText } from "@/lib/ai";
 import { useAiConfig } from "@/lib/aiConfig";
 import { parseTaskLines } from "@/lib/taskLines";
@@ -25,7 +25,7 @@ let pastedDraft = "";
 export default function SmartAddPage() {
   const { config, isConfigured } = useAiConfig();
   const createTasks = useCreateTasks();
-  const today = useToday();
+  const { today, canRepeat } = useTaskContext();
   const [text, setText] = useState(pastedDraft);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<{
@@ -121,6 +121,7 @@ export default function SmartAddPage() {
       title: s.title.trim(),
       priority: s.priority,
       date: s.date,
+      repeat: canRepeat ? s.repeat : null,
       note: s.note?.trim() ? s.note.trim() : null,
     }));
     createTasks.mutate(payload, {
@@ -206,6 +207,7 @@ export default function SmartAddPage() {
             items={review.items}
             source={review.source}
             today={today}
+            canRepeat={canRepeat}
             saving={createTasks.isPending}
             onChange={updateItem}
             onRemove={removeItem}

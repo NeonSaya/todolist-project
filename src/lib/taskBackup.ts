@@ -1,8 +1,9 @@
+import { canRepeatFrom } from "@/lib/repeat";
 import { parseLocalDate, timestampToDate } from "@/lib/tasks";
 import { Priority, type Task } from "@/types";
 
 const FORMAT = "shixu-tasks";
-const VERSION = 1;
+const REPEAT_VERSION = 2;
 
 export type BackedUpTask = Omit<Task, "id">;
 
@@ -15,13 +16,15 @@ export function serializeTaskBackup(tasks: readonly Task[]): string {
   return JSON.stringify(
     {
       format: FORMAT,
-      version: VERSION,
+      // Old clients should reject a backup they would silently strip rules from.
+      version: tasks.some((task) => task.repeat) ? REPEAT_VERSION : 1,
       exportedAt: new Date().toISOString(),
       tasks: tasks.map(
         ({
           title,
           priority,
           date,
+          repeat,
           note,
           completed,
           createdAt,
@@ -30,6 +33,9 @@ export function serializeTaskBackup(tasks: readonly Task[]): string {
           title,
           priority,
           date,
+          repeat: repeat
+            ? { frequency: repeat.frequency, anchorDay: repeat.anchorDay }
+            : undefined,
           note,
           completed,
           createdAt: createdAt.toString(),
@@ -54,11 +60,23 @@ function readTimestamp(value: unknown, label: string): bigint {
   throw new Error(`${label}无效`);
 }
 
-function readTask(value: unknown, index: number): BackedUpTask {
+function readTask(
+  value: unknown,
+  index: number,
+  supportsRepeat: boolean,
+): BackedUpTask {
   const label = `第 ${index + 1} 项任务`;
   if (!isRecord(value)) throw new Error(`${label}格式无效`);
-  const { title, priority, date, note, completed, createdAt, completedAt } =
-    value;
+  const {
+    title,
+    priority,
+    date,
+    note,
+    completed,
+    createdAt,
+    completedAt,
+    repeat,
+  } = value;
   if (typeof title !== "string" || !title.trim()) {
     throw new Error(`${label}的标题无效`);
   }
@@ -78,12 +96,20 @@ function readTask(value: unknown, index: number): BackedUpTask {
   if (typeof completed !== "boolean") {
     throw new Error(`${label}的完成状态无效`);
   }
+  let rule: Task["repeat"];
+  if (repeat != null) {
+    if (!supportsRepeat || completed || !canRepeatFrom(repeat, date)) {
+      throw new Error(`${label}的重复规则无效`);
+    }
+    rule = { frequency: repeat.frequency, anchorDay: repeat.anchorDay };
+  }
 
   return {
     title,
     priority,
     date,
     note,
+    repeat: rule,
     completed,
     createdAt: readTimestamp(createdAt, `${label}的创建时间`),
     completedAt:
@@ -103,7 +129,7 @@ export function parseTaskBackup(text: string): TaskBackup {
   if (!isRecord(value) || value.format !== FORMAT) {
     throw new Error("请选择由拾序导出的任务备份");
   }
-  if (value.version !== VERSION) {
+  if (value.version !== 1 && value.version !== REPEAT_VERSION) {
     throw new Error("当前版本无法读取这份备份格式");
   }
   if (
@@ -113,5 +139,11 @@ export function parseTaskBackup(text: string): TaskBackup {
   ) {
     throw new Error("备份缺少有效的导出时间或任务清单");
   }
-  return { exportedAt: value.exportedAt, tasks: value.tasks.map(readTask) };
+  const supportsRepeat = value.version === REPEAT_VERSION;
+  return {
+    exportedAt: value.exportedAt,
+    tasks: value.tasks.map((entry, index) =>
+      readTask(entry, index, supportsRepeat),
+    ),
+  };
 }

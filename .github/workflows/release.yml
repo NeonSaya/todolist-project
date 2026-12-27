@@ -19,13 +19,13 @@ jobs:
 
     steps:
       - name: Check out release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -60,12 +60,14 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "拾序 v__VERSION__"
           releaseBody: |
-            拾序 v__VERSION__ 让你选定下一件事，也能提前安排几周后的待办。
+            拾序 v__VERSION__ 新增重复任务。每周例会、每月缴费，只要记一次，完成后就会排好下一次。
 
-            - 在「今天」点「换一项」，从今天和已逾期的任务中选一项先做。可以直接完成、改期或撤销。
-            - 在「即将到来」按周翻页，点日期范围跳到指定日期，或在分组旁点「添加到这天」。
-            - 快速录入框在需要时展开优先级和备注。按 Enter 连续添加，切换日期时保留未写完的内容。
-            - 清单中的未完成任务可直接改期。窄窗口和大字号下的布局也做了调整。
+            - 在快速录入、编辑或智能添加的预览中选择重复频率，提前看见接下来的三个日期。
+            - 在「重复任务」里查看七天安排。实心点是已有的待办，空心点是预计日期。
+            - 临时取消一次时，在改期菜单点「跳过本次」，不会产生完成记录。完成或跳过后都可以撤销。
+            - 按月重复会记住原定日期。每月 31 日的任务在二月排到月底，三月仍排在 31 日。
+
+            旧清单和原有备份可以继续使用。包含重复规则的新备份需用 v0.6.0 或更高版本恢复。
 
             [在线使用拾序](https://neonsaya.github.io/todolist-project/) · [查看使用说明](https://github.com/NeonSaya/todolist-project#使用)
 

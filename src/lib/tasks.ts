@@ -10,6 +10,7 @@ export const TASK_VIEWS: readonly TaskView[] = [
   "upcoming",
   "overdue",
   "inbox",
+  "recurring",
   "all",
   "completed",
 ];
@@ -19,6 +20,7 @@ export const VIEW_LABELS: Record<TaskView, string> = {
   upcoming: "即将到来",
   overdue: "已逾期",
   inbox: "待安排",
+  recurring: "重复任务",
   all: "全部",
   completed: "已完成",
 };
@@ -28,6 +30,7 @@ export const VIEW_DESCRIPTIONS: Record<TaskView, string> = {
   upcoming: "按日期提前规划接下来的安排",
   overdue: "过了日期还没完成的任务",
   inbox: "还没定日期的待办，按优先级排列",
+  recurring: "完成本次后，自动安排下一次",
   all: "所有任务，按日期与优先级排列",
   completed: "已经完成的任务记录",
 };
@@ -241,6 +244,8 @@ export function filterTasksByView(
       );
     case "inbox":
       return sortTasks(tasks.filter((t) => !t.completed && !t.date));
+    case "recurring":
+      return sortTasks(tasks.filter((t) => !t.completed && t.repeat));
     case "all":
       return openThenDone(tasks);
     case "completed":
@@ -276,6 +281,7 @@ export function viewCounts(
     upcoming: 0,
     overdue: 0,
     inbox: 0,
+    recurring: 0,
     all: 0,
     completed: 0,
   };
@@ -285,6 +291,7 @@ export function viewCounts(
       continue;
     }
     counts.all += 1;
+    if (t.repeat) counts.recurring += 1;
     if (!t.date) counts.inbox += 1;
     else if (t.date === today) counts.today += 1;
     else if (t.date > today) counts.upcoming += 1;

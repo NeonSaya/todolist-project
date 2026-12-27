@@ -1,4 +1,5 @@
 import { QuickAddForm } from "@/components/tasks/QuickAddForm";
+import { RecurringOverview } from "@/components/tasks/RecurringOverview";
 import { TaskList } from "@/components/tasks/TaskList";
 import {
   TasksEmpty,
@@ -17,7 +18,7 @@ import {
   formatDayHeading,
 } from "@/lib/tasks";
 import type { TaskView } from "@/types";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Inbox } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
@@ -52,7 +53,7 @@ function PageHeader({
             </time>
           )}
         </div>
-        {view !== "today" && view !== "upcoming" && (
+        {view !== "today" && view !== "upcoming" && view !== "recurring" && (
           <p className="mt-1 text-sm text-muted-foreground">
             {VIEW_DESCRIPTIONS[view]}
           </p>
@@ -105,7 +106,7 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
     refetch,
     isFetching,
   } = useListTasks();
-  const { tasks, canReschedule } = list ?? {};
+  const { tasks, canReschedule, canRepeat } = list ?? {};
   const { today, counts, edit, remove } = useTaskContext();
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -152,6 +153,10 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
         <TasksSkeleton />
       </section>
     );
+  }
+
+  if (view === "recurring" && !canRepeat) {
+    return <Navigate to="/" search={{ view: "today" }} replace />;
   }
 
   const focusAdd = () => {
@@ -203,9 +208,18 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
       {schedule && (
         <UpcomingSchedule {...schedule} today={today} tasks={viewTasks} />
       )}
+      {view === "recurring" && (
+        <RecurringOverview
+          tasks={viewTasks}
+          today={today}
+          onEdit={edit}
+          onFocusAdd={focusAdd}
+        />
+      )}
 
       <QuickAddForm
         view={view}
+        canRepeat={!!canRepeat}
         today={today}
         selectedDay={selectedDay}
         defaultDay={selectedWeek}
@@ -213,7 +227,7 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
         inputRef={inputRef}
       />
 
-      {view !== "today" && visibleTasks.length === 0 ? (
+      {view !== "today" && view !== "recurring" && visibleTasks.length === 0 ? (
         <TasksEmpty
           key={view}
           view={view}

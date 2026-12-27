@@ -7,6 +7,7 @@ import {
   Inbox,
   ListTodo,
   type LucideIcon,
+  Repeat2,
 } from "lucide-react";
 
 export const VIEW_ICONS: Record<TaskView, LucideIcon> = {
@@ -14,6 +15,7 @@ export const VIEW_ICONS: Record<TaskView, LucideIcon> = {
   upcoming: CalendarRange,
   overdue: CircleAlert,
   inbox: Inbox,
+  recurring: Repeat2,
   all: ListTodo,
   completed: CircleCheckBig,
 };

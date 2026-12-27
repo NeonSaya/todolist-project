@@ -11,6 +11,28 @@ export interface TaskSearch {
 // Dates stored in a task and accepted by the native picker have four-digit years.
 const LAST_START = "9999-12-25";
 
+/** Chinese range labels, plus compact endpoints for cross-year weeks on phones. */
+export function formatWeekRange(days: string[], today: string) {
+  const first = days[0];
+  const last = days[days.length - 1];
+  const [year, month, day] = first.split("-").map(Number);
+  const [endYear, endMonth, endDay] = last.split("-").map(Number);
+  const crossYear = year !== endYear;
+  const showYear = crossYear || year !== Number(today.slice(0, 4));
+  const start = `${showYear ? `${year}年` : ""}${month}月${day}日`;
+  const end = crossYear
+    ? `${endYear}年${endMonth}月${endDay}日`
+    : `${month !== endMonth ? `${endMonth}月` : ""}${endDay}日`;
+  return {
+    start,
+    end,
+    compactStart: first.replaceAll("-", "."),
+    compactEnd: last.replaceAll("-", "."),
+    crossYear,
+    full: `${start} – ${end}`,
+  };
+}
+
 /** Keep a chosen date visible even for old day-only links and across midnight. */
 export function upcomingSchedule(today: string, day?: string, week?: string) {
   const tomorrow = addDays(today, 1);

@@ -1,4 +1,5 @@
-import { addDays, formatDayHeading, formatWeekday } from "@/lib/tasks";
+import { formatWeekRange } from "@/lib/taskSchedule";
+import { addDays, formatDayHeading } from "@/lib/tasks";
 import { Priority, type Task } from "@/types";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { DateField } from "./DateField";
+import { DAY_TILE, ScheduleDay } from "./ScheduleDay";
 
 interface UpcomingScheduleProps {
   days: string[];
@@ -29,39 +31,6 @@ const scopeClass = (active: boolean) =>
       ? "bg-card font-semibold text-foreground shadow-xs"
       : "font-medium text-muted-foreground hover:text-foreground"
   }`;
-
-const splitDate = (date: string) => ({
-  year: date.slice(0, 4),
-  month: Number(date.slice(5, 7)),
-  dateNum: Number(date.slice(8, 10)),
-});
-
-function formatWeekRange(days: string[], today: string) {
-  const first = days[0];
-  const last = days[days.length - 1];
-  if (!first || !last) return null;
-  const s = splitDate(first);
-  const e = splitDate(last);
-  const crossYear = s.year !== e.year;
-  const yearPrefix =
-    !crossYear && s.year !== today.slice(0, 4) ? `${s.year}年` : "";
-  const start = crossYear
-    ? `${s.year}年${s.month}月${s.dateNum}日`
-    : `${yearPrefix}${s.month}月${s.dateNum}日`;
-  const end = crossYear
-    ? `${e.year}年${e.month}月${e.dateNum}日`
-    : s.month !== e.month
-      ? `${e.month}月${e.dateNum}日`
-      : `${e.dateNum}日`;
-  return {
-    start,
-    end,
-    compactStart: first.replace(/-/g, "."),
-    compactEnd: last.replace(/-/g, "."),
-    crossYear,
-    full: `${start} – ${end}`,
-  };
-}
 
 function RangeSpan({
   start,
@@ -316,10 +285,9 @@ export function UpcomingSchedule({
 
         <div className="mt-2.5 grid grid-cols-7 gap-1 max-[17rem]:grid-cols-4 max-[17rem]:gap-1.5 sm:gap-1.5 lg:gap-2">
           {days.map((day) => {
-            const { year, month, dateNum } = splitDate(day);
+            const year = day.slice(0, 4);
             const active = day === selectedDay;
-            const isTomorrow = day === tomorrow;
-            const isMonthStart = dateNum === 1;
+
             const { count, highCount } = summaries.get(day) ?? {
               count: 0,
               highCount: 0,
@@ -341,7 +309,7 @@ export function UpcomingSchedule({
                 aria-label={`${label}，${count} 项待办`}
                 aria-description={detail}
                 title={detail ? `${label} · ${detail}` : undefined}
-                className={`focus-ring relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-0.5 py-2 transition-smooth motion-safe:hover:-translate-y-px motion-safe:active:scale-[0.98] sm:gap-1 sm:px-1.5 sm:py-2.5 ${
+                className={`${DAY_TILE} ${
                   active
                     ? "border-primary bg-accent text-accent-foreground shadow-xs"
                     : weekSelected
@@ -349,60 +317,19 @@ export function UpcomingSchedule({
                       : "border-border bg-background text-foreground hover:border-primary/30 hover:bg-secondary hover:shadow-xs"
                 }`}
               >
-                <span
-                  className={`whitespace-nowrap text-[11px] font-medium leading-4 sm:text-xs ${
-                    active
-                      ? "font-semibold text-primary"
-                      : isTomorrow
-                        ? "font-semibold text-date-tomorrow"
-                        : "text-muted-foreground"
-                  }`}
+                <ScheduleDay
+                  day={day}
+                  today={today}
+                  tomorrow={tomorrow}
+                  active={active}
+                  hasTasks={count > 0}
                 >
-                  {isTomorrow ? "明天" : formatWeekday(day)}
-                </span>
-
-                <time
-                  dateTime={day}
-                  className={`tabular whitespace-nowrap font-display leading-5 tracking-tight sm:text-[17px] ${
-                    isMonthStart && month >= 10
-                      ? "text-[13px] xs:text-[15px] max-[13rem]:text-[18px]"
-                      : "text-base max-[13rem]:text-[22px]"
-                  } ${
-                    active
-                      ? "font-bold text-primary"
-                      : count > 0 || isMonthStart
-                        ? "font-semibold text-foreground"
-                        : "font-medium text-foreground"
-                  }`}
-                >
-                  {isMonthStart ? (
-                    <>
-                      <span
-                        className={
-                          active ? "opacity-80" : "font-medium text-primary/85"
-                        }
-                      >
-                        {month}/
-                      </span>
-                      {dateNum}
-                    </>
-                  ) : (
-                    dateNum
-                  )}
-                </time>
-
-                <DayIndicator
-                  count={count}
-                  highCount={highCount}
-                  selected={active}
-                />
-
-                {active && (
-                  <span
-                    className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-primary"
-                    aria-hidden="true"
+                  <DayIndicator
+                    count={count}
+                    highCount={highCount}
+                    selected={active}
                   />
-                )}
+                </ScheduleDay>
               </Link>
             );
           })}
