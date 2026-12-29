@@ -3,27 +3,34 @@ import type {
   TaskBackupRestore,
   TaskCompletion,
   TaskDateChange,
+  TaskStepChange,
   TaskStore,
 } from "@/lib/taskStore/types";
 import { todayString } from "@/lib/tasks";
 import type { Task, TaskFields } from "@/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-const tasksKey = ["tasks"] as const;
+const taskList = queryOptions({
+  queryKey: ["tasks"] as const,
+  queryFn: async () => {
+    const store = await getTaskStore();
+    return {
+      tasks: await store.list(todayString()),
+      canReschedule: typeof store.reschedule === "function",
+      canBackUp: typeof store.restoreBackup === "function",
+      canRepeat: !!store.supportsRepeat,
+      canSteps: typeof store.setStep === "function",
+    };
+  },
+});
 
 export function useListTasks() {
-  return useQuery({
-    queryKey: tasksKey,
-    queryFn: async () => {
-      const store = await getTaskStore();
-      return {
-        tasks: await store.list(todayString()),
-        canReschedule: typeof store.reschedule === "function",
-        canBackUp: typeof store.restoreBackup === "function",
-        canRepeat: !!store.supportsRepeat,
-      };
-    },
-  });
+  return useQuery(taskList);
 }
 
 function useTaskMutation<T, V>(
@@ -33,7 +40,8 @@ function useTaskMutation<T, V>(
   return useMutation({
     mutationFn: async (variables: V) => run(await getTaskStore(), variables),
     // A rejected write may mean another window saved a newer version.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: tasksKey }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: taskList.queryKey }),
   });
 }
 
@@ -58,6 +66,27 @@ export function useRescheduleTask() {
   return useTaskMutation((store, change: TaskDateChange) => {
     if (!store.reschedule) throw new Error("请在任务编辑器里调整日期");
     return store.reschedule(change);
+  });
+}
+
+export function useSetTaskStep() {
+  const client = useQueryClient();
+  return useTaskMutation(async (store, change: TaskStepChange) => {
+    if (!store.setStep) throw new Error("共享清单暂不支持任务步骤");
+    const saved = await store.setStep(change);
+    // Commit only to the snapshot we wrote. The normal refetch still catches
+    // other windows and a failed refetch cannot leave the old controls locked.
+    client.setQueryData(
+      taskList.queryKey,
+      (list) =>
+        list && {
+          ...list,
+          tasks: list.tasks.map((item) =>
+            item === change.task ? saved : item,
+          ),
+        },
+    );
+    return saved;
   });
 }
 

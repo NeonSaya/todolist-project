@@ -279,6 +279,31 @@
   }
 }
 
+@layer components {
+  /* Let each step wrap naturally without resizing it in JavaScript. */
+  .step-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .step-text::after,
+  .step-text textarea {
+    grid-area: 1 / 1;
+    width: 100%;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    @apply px-1 py-2 text-sm font-medium leading-5 md:py-1.5;
+  }
+  .step-text::after {
+    content: attr(data-text) " ";
+    visibility: hidden;
+  }
+  .step-text textarea {
+    scroll-margin-block: min(10rem, 24dvh);
+    overflow: hidden;
+  }
+}
+
 @layer utilities {
   /* Keep actions exposed on touchscreens, even on a wide tablet. */
   @media (hover: hover) and (pointer: fine) {

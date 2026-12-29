@@ -20,6 +20,12 @@ export default defineConfig({
               name: "framework",
               test: /node_modules[\\/](?:react|react-dom|scheduler|@tanstack)[\\/]/,
             },
+            {
+              // Keep motion available on first load so navigating offline
+              // never depends on a later import of the task list.
+              name: "motion",
+              test: /node_modules[\\/](?:framer-motion|motion(?:-dom|-utils)?)[\\/]/,
+            },
           ],
         },
       },

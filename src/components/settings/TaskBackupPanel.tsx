@@ -131,6 +131,11 @@ export function TaskBackupPanel() {
   const incoming = selection?.backup.tasks.length ?? 0;
   const incomingRepeats =
     selection?.backup.tasks.filter((task) => task.repeat).length ?? 0;
+  const incomingSteps =
+    selection?.backup.tasks.reduce(
+      (count, task) => count + (task.steps?.length ?? 0),
+      0,
+    ) ?? 0;
 
   function confirmRestore() {
     if (!selection || restore.isPending) return;
@@ -201,9 +206,12 @@ export function TaskBackupPanel() {
               导出备份
             </h3>
             <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted-foreground">
-              下载 JSON 文件，保存任务日期、重复规则、优先级、备注和完成记录。
-              {tasks.some((task) => task.repeat) &&
-                "含重复任务的备份需使用拾序 v0.6.0 或更高版本恢复。"}
+              下载 JSON
+              文件，保存任务日期、优先级、备注、步骤进度、重复规则和完成记录。
+              {tasks.some((task) => task.steps?.length)
+                ? "含步骤的备份需使用拾序 v0.7.0 或更高版本恢复。"
+                : tasks.some((task) => task.repeat) &&
+                  "含重复任务的备份需使用拾序 v0.6.0 或更高版本恢复。"}
             </p>
             <Button
               type="button"
@@ -309,6 +317,7 @@ export function TaskBackupPanel() {
                   }{" "}
                   项已完成
                   {incomingRepeats > 0 && ` · ${incomingRepeats} 项重复任务`}
+                  {incomingSteps > 0 && ` · ${incomingSteps} 个步骤`}
                 </p>
               </div>
             </div>

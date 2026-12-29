@@ -4,6 +4,7 @@ import {
   nextRepeatDate,
   sameRepeat,
 } from "@/lib/repeat";
+import { readSteps } from "@/lib/taskSteps";
 import { addDays, parseLocalDate, todayString } from "@/lib/tasks";
 import { Priority, type Task, type TaskFields } from "@/types";
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
@@ -105,14 +106,16 @@ function validateDate(date: string | null, position = "") {
   }
 }
 
-function validate(fields: TaskFields, position = ""): TaskFields {
+function validate({ steps, ...fields }: TaskFields, position = ""): TaskFields {
   const title = fields.title.trim();
   if (!title) throw new Error(`${position}标题不能为空`);
   validateDate(fields.date, position);
   if (fields.repeat != null && !canRepeatFrom(fields.repeat, fields.date)) {
     throw new Error(`${position}请检查重复规则和首次日期`);
   }
-  return { ...fields, title };
+  return steps === undefined
+    ? { ...fields, title }
+    : { ...fields, title, steps: readSteps(steps) };
 }
 
 // Updates share a read/write transaction so simultaneous saves always start from the latest list.
@@ -148,6 +151,19 @@ function findTask(list: TaskList, id: Task["id"]): Task {
   return task;
 }
 
+function sameSteps(a: TaskFields["steps"], b: TaskFields["steps"]): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  return (
+    left.length === right.length &&
+    left.every(
+      (step, index) =>
+        step.title === right[index].title &&
+        step.completed === right[index].completed,
+    )
+  );
+}
+
 function sameTask(task: Task, expected: Task): boolean {
   return (
     task.id === expected.id &&
@@ -158,8 +174,13 @@ function sameTask(task: Task, expected: Task): boolean {
     task.note === expected.note &&
     task.completed === expected.completed &&
     task.createdAt === expected.createdAt &&
-    task.completedAt === expected.completedAt
+    task.completedAt === expected.completedAt &&
+    sameSteps(task.steps, expected.steps)
   );
+}
+
+function resetSteps(steps: TaskFields["steps"]): TaskFields["steps"] {
+  return steps?.map(({ title }) => ({ title, completed: false }));
 }
 
 export const localTaskStore: TaskStore = {
@@ -197,19 +218,52 @@ export const localTaskStore: TaskStore = {
       }
       if (task.completed && clean.repeat)
         throw new Error("已完成的记录不能设置重复");
+      if (
+        task.completed &&
+        clean.steps !== undefined &&
+        !sameSteps(task.steps, clean.steps)
+      ) {
+        throw new Error("已完成的记录不能修改步骤");
+      }
       return Object.assign(task, clean);
     });
   },
-  async reschedule({ id, expectedDate, expectedRepeat, date, repeat }) {
+  async setStep({ task: expected, index, completed }) {
+    return change((list) => {
+      const task = findTask(list, expected.id);
+      if (task.completed) throw new Error("已完成任务不能勾选步骤");
+      if (!sameTask(task, expected)) {
+        throw new Error("任务已更改，请核对后再勾选步骤");
+      }
+      const step = Number.isInteger(index) ? task.steps?.[index] : undefined;
+      if (!step || typeof completed !== "boolean") {
+        throw new Error("任务步骤或完成状态无效");
+      }
+      step.completed = completed;
+      return task;
+    });
+  },
+  async reschedule({ task: expected, date, repeat, stepChange }) {
     validateDate(date);
     return change((list) => {
-      const task = findTask(list, id);
+      const task = findTask(list, expected.id);
       if (
         task.completed ||
-        (task.date ?? null) !== expectedDate ||
-        !sameRepeat(task.repeat, expectedRepeat)
+        (task.date ?? null) !== expected.date ||
+        !sameRepeat(task.repeat, expected.repeat)
       ) {
         throw new Error("任务日期或完成状态已变化，请按当前任务重新安排");
+      }
+      // Regular moves leave concurrent edits intact. A skip or its undo may
+      // overwrite progress, so require the complete snapshot in those cases.
+      if (stepChange && !sameTask(task, expected)) {
+        throw new Error("任务已更改，请按当前任务重新安排");
+      }
+      if (stepChange === "reset" && !task.repeat) {
+        throw new Error("只有重复任务才能跳过本次");
+      }
+      if (stepChange && stepChange !== "reset" && !task.repeat && !repeat) {
+        throw new Error("只有重复任务才能恢复跳过前的步骤");
       }
       if (
         task.repeat &&
@@ -220,9 +274,21 @@ export const localTaskStore: TaskStore = {
       if (repeat && !isRepeatRule(repeat, date)) {
         throw new Error("请检查重复规则和日期");
       }
+      const canContinue = canRepeatFrom(repeat, date);
+      if (repeat && !canContinue && stepChange !== "reset") {
+        throw new Error("下一次日期超出可用范围，请改选更早的日期");
+      }
       task.date = date;
       // A skip can reach the last possible date; undo can restore its rule.
-      task.repeat = canRepeatFrom(repeat, date) ? repeat : null;
+      task.repeat = canContinue ? repeat : null;
+      if (stepChange === "reset") {
+        task.steps = resetSteps(task.steps);
+      } else if (stepChange) {
+        task.steps =
+          stepChange.restore === undefined
+            ? undefined
+            : readSteps(stepChange.restore);
+      }
       return task;
     });
   },
@@ -235,7 +301,11 @@ export const localTaskStore: TaskStore = {
         throw new BackupConflictError(list.tasks);
       }
       // Fresh IDs keep actions from other windows tied to the old tasks.
-      list.tasks = tasks.map((task) => ({ ...task, id: list.nextId++ }));
+      list.tasks = tasks.map(({ steps, ...task }) => ({
+        ...task,
+        ...(steps === undefined ? {} : { steps: readSteps(steps) }),
+        id: list.nextId++,
+      }));
     });
   },
   async complete(id, completed, expected, undoNext) {
@@ -249,10 +319,14 @@ export const localTaskStore: TaskStore = {
       }
       if (task.completed === completed) return { task };
       if (
-        (task.repeat || expected.repeat || undoNext) &&
+        (task.repeat ||
+          expected.repeat ||
+          undoNext ||
+          task.steps?.length ||
+          expected.steps?.length) &&
         !sameTask(task, expected)
       ) {
-        throw new Error("重复任务已更改，请核对后重试");
+        throw new Error("任务已更改，请核对后重试");
       }
       let next: TaskCompletion["next"];
       if (completed && task.repeat) {
@@ -266,7 +340,14 @@ export const localTaskStore: TaskStore = {
         next = {
           task: append(
             list,
-            { title, note, priority, date, repeat: nextRule },
+            {
+              title,
+              note,
+              priority,
+              date,
+              repeat: nextRule,
+              steps: resetSteps(task.steps),
+            },
             now(),
           ),
           rule: repeat,

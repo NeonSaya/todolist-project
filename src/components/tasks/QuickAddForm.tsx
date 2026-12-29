@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useCreateTask } from "@/hooks/useQueries";
 import { useQuickAddFocus } from "@/hooks/useQuickAddFocus";
 import { makeRepeat, nextRepeatDate, repeatLabel } from "@/lib/repeat";
+import { cleanStepDraft } from "@/lib/taskSteps";
 import {
   addDays,
   datePillClass,
@@ -14,12 +15,14 @@ import {
   type RepeatRule,
   TASK_NOTE_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
+  type TaskStep,
   type TaskView,
 } from "@/types";
 import { useNavigate } from "@tanstack/react-router";
 import {
   CalendarDays,
   CornerDownLeft,
+  ListChecks,
   Loader2,
   NotebookPen,
   Plus,
@@ -36,10 +39,12 @@ import { toast } from "sonner";
 import { DateField } from "./DateField";
 import { PrioritySelect } from "./PrioritySelect";
 import { RepeatField } from "./RepeatField";
+import { StepEditor } from "./StepEditor";
 
 interface QuickAddFormProps {
   view: TaskView;
   canRepeat: boolean;
+  canSteps: boolean;
   today: string;
   selectedDay?: string;
   defaultDay?: string;
@@ -56,6 +61,7 @@ function defaultDateFor(view: TaskView, today: string): string | null {
 export function QuickAddForm({
   view,
   canRepeat,
+  canSteps,
   today,
   selectedDay,
   defaultDay,
@@ -66,6 +72,7 @@ export function QuickAddForm({
   const navigate = useNavigate();
   const inputId = useId();
   const noteId = useId();
+  const stepsId = useId();
   const errorId = useId();
   const formRef = useRef<HTMLFormElement | null>(null);
   const dateContentRef = useRef<HTMLDivElement | null>(null);
@@ -78,6 +85,9 @@ export function QuickAddForm({
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
   const [showNote, setShowNote] = useState(false);
+  const [steps, setSteps] = useState<TaskStep[]>([]);
+  const [showSteps, setShowSteps] = useState(false);
+  const activeSteps = cleanStepDraft(steps);
   const [priority, setPriority] = useState<Priority>(Priority.medium);
   // undefined = follow the view/day/week default; string | null = explicit override.
   const [customDate, setCustomDate] = useState<string | null | undefined>(
@@ -142,6 +152,8 @@ export function QuickAddForm({
     title.length > 0 ||
     note.length > 0 ||
     showNote ||
+    showSteps ||
+    activeSteps.length > 0 ||
     priority !== Priority.medium ||
     effectiveDate !== defaultDate ||
     activeRepeat !== null ||
@@ -241,10 +253,13 @@ export function QuickAddForm({
         date: effectiveDate,
         note: capturedNote ? capturedNote : null,
         repeat: activeRepeat,
+        steps: canSteps && activeSteps.length ? activeSteps : undefined,
       });
       setTitle("");
       setNote("");
       setShowNote(false);
+      setSteps([]);
+      setShowSteps(false);
       setPriority(Priority.medium);
       setCustomDate(undefined);
       setFrequency(null);
@@ -340,7 +355,7 @@ export function QuickAddForm({
               if (error && !repeatError) setError(null);
             }}
             placeholder={requireRepeat ? "添加重复任务…" : "添加任务…"}
-            className="h-9 min-w-0 flex-1 bg-transparent px-1 text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground sm:h-10"
+            className="h-9 min-w-0 flex-1 scroll-my-24 bg-transparent px-1 text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground sm:h-10"
           />
         </div>
 
@@ -413,6 +428,7 @@ export function QuickAddForm({
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <fieldset disabled={saving} className="min-w-0 disabled:opacity-60">
               <PrioritySelect
+                compact
                 value={priority}
                 onChange={(next) => {
                   if (!savingRef.current) setPriority(next);
@@ -423,26 +439,67 @@ export function QuickAddForm({
 
             {!requireRepeat && repeatField}
 
-            <button
-              type="button"
-              data-ocid="tasks.add.note.toggle"
-              aria-expanded={showNote}
-              aria-controls={showNote ? noteId : undefined}
-              disabled={saving}
-              onClick={toggleNote}
-              className={`focus-ring inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-smooth disabled:opacity-50 motion-safe:active:scale-95 ${
-                showNote || note
-                  ? "border-primary/35 bg-primary/10 text-primary"
-                  : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
-              }`}
-            >
-              <NotebookPen className="size-3.5" aria-hidden />
-              备注
-            </button>
+            <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
+              {canSteps && (
+                <button
+                  type="button"
+                  data-ocid="tasks.add.steps.toggle"
+                  aria-expanded={showSteps}
+                  aria-controls={showSteps ? stepsId : undefined}
+                  disabled={saving}
+                  onClick={() => {
+                    if (showSteps) inputRef.current?.focus();
+                    setShowSteps(!showSteps);
+                  }}
+                  className={`focus-ring inline-flex h-8 items-center gap-1 rounded-full border px-2 text-xs font-medium transition-smooth disabled:opacity-50 motion-safe:active:scale-95 sm:px-2.5 ${
+                    showSteps || activeSteps.length
+                      ? "border-primary/35 bg-primary/10 text-primary"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  <ListChecks className="size-3.5" aria-hidden />
+                  步骤
+                  {!showSteps && activeSteps.length > 0 && (
+                    <span className="tabular">{activeSteps.length}</span>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-ocid="tasks.add.note.toggle"
+                aria-expanded={showNote}
+                aria-controls={showNote ? noteId : undefined}
+                disabled={saving}
+                onClick={toggleNote}
+                className={`focus-ring inline-flex h-8 items-center gap-1 rounded-full border px-2 text-xs font-medium transition-smooth disabled:opacity-50 motion-safe:active:scale-95 sm:px-2.5 ${
+                  showNote || note
+                    ? "border-primary/35 bg-primary/10 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                }`}
+              >
+                <NotebookPen className="size-3.5" aria-hidden />
+                备注
+              </button>
+            </div>
             <span className="ml-auto hidden text-[11px] text-muted-foreground lg:inline">
-              按 Enter 连续添加
+              {showSteps
+                ? "Enter 下一步 · Ctrl / ⌘ + Enter 保存"
+                : "按 Enter 连续添加"}
             </span>
           </div>
+
+          {canSteps && showSteps && (
+            <div id={stepsId} className="min-w-0 pt-1">
+              <StepEditor
+                value={steps}
+                onChange={setSteps}
+                ocid="tasks.add.steps"
+                disabled={saving}
+                autoFocus
+              />
+            </div>
+          )}
 
           {showNote && (
             <div>
@@ -460,8 +517,23 @@ export function QuickAddForm({
                   if (!savingRef.current) setNote(e.target.value);
                 }}
                 placeholder="补充一句备注（可选）"
-                className="h-9 w-full rounded-lg border border-input bg-muted px-3 text-sm text-foreground outline-none transition-smooth placeholder:text-muted-foreground focus:border-primary/45 focus:bg-background focus-visible:ring-2 focus-visible:ring-ring/35"
+                className="h-9 w-full scroll-my-24 rounded-lg border border-input bg-muted px-3 text-sm text-foreground outline-none transition-smooth placeholder:text-muted-foreground focus:border-primary/45 focus:bg-background focus-visible:ring-2 focus-visible:ring-ring/35"
               />
+            </div>
+          )}
+          {showSteps && activeSteps.length > 4 && (
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-2">
+              <span className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground">
+                {title.trim()}
+              </span>
+              <Button
+                type="submit"
+                disabled={saving}
+                className="min-h-10 text-sm font-semibold"
+              >
+                <Plus aria-hidden />
+                添加任务
+              </Button>
             </div>
           )}
         </div>

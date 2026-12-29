@@ -107,7 +107,7 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
     isFetching,
   } = useListTasks();
   const { tasks, canReschedule, canRepeat } = list ?? {};
-  const { today, counts, edit, remove } = useTaskContext();
+  const { today, counts, edit, remove, canSteps } = useTaskContext();
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
@@ -220,6 +220,7 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
       <QuickAddForm
         view={view}
         canRepeat={!!canRepeat}
+        canSteps={canSteps}
         today={today}
         selectedDay={selectedDay}
         defaultDay={selectedWeek}

@@ -1,4 +1,9 @@
-import { Priority, TASK_NOTE_MAX_LENGTH, TASK_TITLE_MAX_LENGTH } from "@/types";
+import {
+  Priority,
+  TASK_NOTE_MAX_LENGTH,
+  TASK_TITLE_MAX_LENGTH,
+  type TaskFields,
+} from "@/types";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
   AI_PROTOCOL_META,
@@ -7,6 +12,7 @@ import {
   isAiConfigured,
   normalizeBaseUrl,
 } from "./aiConfig";
+import { goalSystemPrompt, parseGoalDraft } from "./aiSteps";
 import { addDays, parseLocalDate } from "./tasks";
 
 /** A task proposed by AI from pasted text; reviewed before saving. */
@@ -428,6 +434,31 @@ export async function analyzeText(
     4096,
   );
   return toSuggestions(extractJson(content), today);
+}
+
+/** Ask the configured model to turn one goal or source text into a single task with draft steps. */
+export async function analyzeGoal(
+  text: string,
+  today: string,
+  config: AiConfig,
+): Promise<TaskFields> {
+  const input = text.trim();
+  if (!input) throw new Error("请先粘贴或输入要拆解的目标或内容");
+  const content = await complete(
+    config,
+    [
+      { role: "system", content: goalSystemPrompt(today, calendarHint(today)) },
+      { role: "user", content: input.slice(0, 12000) },
+    ],
+    60_000,
+    4096,
+  );
+  const draft = parseGoalDraft(content);
+  return {
+    ...draft,
+    date: resolveDate(draft.date, today),
+    priority: normalizePriority(draft.priority),
+  };
 }
 
 /** Send a tiny request to verify base URL, key and model. */

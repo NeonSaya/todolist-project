@@ -28,7 +28,7 @@ interface DateFieldProps {
   trigger?: ReactElement;
   disabled?: boolean;
   repeat?: RepeatRule | null;
-  skip?: { date: string; onSelect: () => void };
+  skip?: { date: string; onSelect: () => void; completedSteps?: number };
   originalDate?: string | null;
   originalRepeat?: RepeatRule | null;
   purpose?: "edit" | "jump";
@@ -104,7 +104,7 @@ export function DateField({
           originalRepeat={originalRepeat}
           skip={
             skip && {
-              date: skip.date,
+              ...skip,
               onSelect: () => {
                 skip.onSelect();
                 setOpen(false);
@@ -154,6 +154,22 @@ function DateChoices({
     { label: "一周后", value: addDays(today, 7) },
     ...(skip ? [] : [{ label: "无日期", value: null }]),
   ].filter(({ value }) => !jumping || (value && value > today));
+  const invalidTarget = (target: string | null) => {
+    if (target === null) return allowClear ? null : "需先关闭重复";
+    if (!parseLocalDate(target)) return "超出范围";
+    if (repeat) {
+      const rule = repeatAfterMove(
+        repeat,
+        value,
+        target,
+        originalDate,
+        originalRepeat,
+      );
+      if (!nextRepeatDate(rule, target, today)) return "超出范围";
+    }
+    return null;
+  };
+  const resetsSteps = (skip?.completedSteps ?? 0) > 0;
   // Incomplete native date inputs also report "". Clearing is an explicit quick choice.
   const validDate = !!parseLocalDate(draft) && (!jumping || draft > today);
   const draftRule =
@@ -171,12 +187,13 @@ function DateChoices({
       <div className="grid grid-cols-2 gap-1.5">
         {choices.map((c) => {
           const active = c.value === value;
+          const reason = invalidTarget(c.value);
           return (
             <button
               key={c.label}
               type="button"
               onClick={() => pick(c.value)}
-              disabled={c.value === null && !allowClear}
+              disabled={reason !== null}
               aria-pressed={active}
               className={`focus-ring flex h-12 flex-col items-start justify-center rounded-xl px-[min(3vw,12px)] text-left transition-smooth active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${
                 active
@@ -188,7 +205,7 @@ function DateChoices({
               <span
                 className={`tabular font-mono text-[11px] ${active ? "opacity-80" : "text-muted-foreground"}`}
               >
-                {c.value?.slice(5) ?? (allowClear ? "随时" : "需先关闭重复")}
+                {reason ?? c.value?.slice(5) ?? "随时"}
               </span>
             </button>
           );
@@ -197,9 +214,13 @@ function DateChoices({
           <button
             type="button"
             data-ocid={`${ocid}.skip`}
-            aria-label={`跳过本次，移到${formatDayHeading(skip.date, today)}`}
+            aria-label={
+              resetsSteps
+                ? `跳过本次，移到${formatDayHeading(skip.date, today)}，并重置 ${skip.completedSteps} 个已完成步骤`
+                : `跳过本次，移到${formatDayHeading(skip.date, today)}`
+            }
             onClick={skip.onSelect}
-            className="focus-ring flex min-h-12 flex-col items-start justify-center rounded-xl bg-accent px-[min(3vw,12px)] text-left text-accent-foreground transition-smooth hover:bg-primary/15 motion-safe:active:scale-[0.98]"
+            className="focus-ring flex min-h-12 flex-col items-start justify-center rounded-xl bg-accent px-[min(3vw,12px)] py-1.5 text-left text-accent-foreground transition-smooth hover:bg-primary/15 motion-safe:active:scale-[0.98]"
           >
             <span className="text-sm font-semibold">跳过本次</span>
             <time
@@ -208,6 +229,11 @@ function DateChoices({
             >
               → {formatDateChip(skip.date, today)}
             </time>
+            {resetsSteps && (
+              <span className="text-[11px] leading-tight opacity-80">
+                重置 {skip.completedSteps} 个已勾步骤
+              </span>
+            )}
           </button>
         )}
       </div>

@@ -5,10 +5,12 @@ import { createContext, useContext } from "react";
 interface TaskContextValue {
   today: string;
   canRepeat: boolean;
+  canSteps: boolean;
   counts: Record<TaskView, number>;
   focus: ReturnType<typeof useSpotlightChoice>;
   edit: (task: Task) => void;
   remove: (task: Task) => void;
+  confirmCompletion: (task: Task, confirm: () => void) => void;
 }
 
 export const TaskContext = createContext<TaskContextValue | null>(null);

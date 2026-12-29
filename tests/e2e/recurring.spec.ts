@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { type Page, expect, test } from "@playwright/test";
 import { parseTaskBackup } from "../../src/lib/taskBackup";
-import type { RepeatFrequency, Task } from "../../src/types";
+import type { RepeatFrequency } from "../../src/types";
+import { records } from "./taskRecords";
 
 const JAN_31 = new Date("2027-01-31T12:00:00+08:00");
 const title = "核对家庭账单";
@@ -73,32 +74,6 @@ async function exported(page: Page) {
   await page.getByRole("button", { name: "下载备份" }).click();
   const data = await readFile(await (await downloading).path(), "utf8");
   return JSON.parse(data);
-}
-
-// Read what was committed, independently of optimistic UI and date filtering.
-async function records(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<Task[]>((resolve, reject) => {
-        const request = indexedDB.open("shixu-tasks");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const get = db
-            .transaction("lists", "readonly")
-            .objectStore("lists")
-            .get("default");
-          get.onsuccess = () => {
-            db.close();
-            resolve(get.result.tasks);
-          };
-          get.onerror = () => {
-            db.close();
-            reject(get.error);
-          };
-        };
-      }),
-  );
 }
 
 test.beforeEach(async ({ context }) => {
@@ -313,7 +288,9 @@ test("编辑时改回原来的二月底，预览和保存都保留每月 31 日"
   await date.click();
   await field.fill("2027-02-15");
   await field.press("Enter");
-  await expect(trigger(page, "tasks.edit")).toHaveAccessibleName("重复：每月15日");
+  await expect(trigger(page, "tasks.edit")).toHaveAccessibleName(
+    "重复：每月15日",
+  );
   await date.click();
   await field.fill("2027-02-28");
   await expect(page.getByTestId("tasks.edit.date.popover")).toContainText(

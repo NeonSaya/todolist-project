@@ -1,6 +1,7 @@
 import { useRescheduleTask } from "@/hooks/useQueries";
+import { isStepPending, usePendingStep } from "@/hooks/useTaskStep";
 import { makeRepeat, nextRepeatDate, repeatLabel } from "@/lib/repeat";
-import { addDays, formatDateChip } from "@/lib/tasks";
+import { addDays, formatDateChip, parseLocalDate } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { CalendarClock, ChevronDown, Loader2 } from "lucide-react";
 import { type ReactElement, cloneElement, memo, useState } from "react";
@@ -19,24 +20,33 @@ function useTaskSchedule(current: Task, today: string, initiallyOpen = false) {
   const [editing, setEditing] = useState(initiallyOpen ? current : null);
   const task = editing ?? current;
   const reschedule = useRescheduleTask();
+  const stepPending = usePendingStep(task) !== null;
   const { focus } = useTaskContext();
   const nextDate =
     task.repeat && task.date && nextRepeatDate(task.repeat, task.date, today);
+  const completedSteps =
+    task.steps?.filter((step) => step.completed).length ?? 0;
 
   async function saveDate(
     date: string | null,
     previous: Task,
-    action: "move" | "skip" | "undo",
+    action: "move" | "skip" | "undo-move" | "undo-skip",
     restore?: () => void,
   ) {
     if (date === previous.date) return;
+    const undo = action === "undo-move" || action === "undo-skip";
+    if (!undo && isStepPending(previous)) return;
     try {
       const restoreChoice = focus.remember(task);
       const saved = await reschedule.mutateAsync({
-        id: task.id,
+        task: previous,
         date,
-        expectedDate: previous.date,
-        expectedRepeat: previous.repeat,
+        stepChange:
+          action === "skip"
+            ? "reset"
+            : action === "undo-skip"
+              ? { restore: task.steps }
+              : undefined,
         repeat:
           action !== "move"
             ? task.repeat
@@ -44,11 +54,29 @@ function useTaskSchedule(current: Task, today: string, initiallyOpen = false) {
               ? makeRepeat(previous.repeat.frequency, date)
               : null,
       });
-      if (action === "undo") {
+      if (undo) {
         restore?.();
-        toast.success("已撤销改期", { description: saved.title });
+        toast.success("已撤销改期", {
+          description:
+            action === "undo-skip" && completedSteps > 0
+              ? `${saved.title} · 已恢复 ${completedSteps} 个已完成步骤`
+              : saved.title,
+        });
         return;
       }
+      const description = [
+        saved.repeat && saved.date
+          ? `${saved.title} · ${repeatLabel(saved.repeat, saved.date)}`
+          : saved.title,
+        action === "skip" && completedSteps > 0
+          ? `已重置 ${completedSteps} 个已完成步骤`
+          : null,
+        action === "skip" && previous.repeat && !saved.repeat
+          ? "已抵达最晚日期，重复已结束"
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
       toast.success(
         action === "skip" && date
           ? `已跳过本次，下次 ${formatDateChip(date, today)}`
@@ -56,34 +84,55 @@ function useTaskSchedule(current: Task, today: string, initiallyOpen = false) {
             ? `已安排到${formatDateChip(date, today)}`
             : "已移入待安排",
         {
-          description:
-            saved.repeat && saved.date
-              ? `${saved.title} · ${repeatLabel(saved.repeat, saved.date)}`
-              : saved.title,
+          description,
           action: {
             label: "撤销",
             onClick: () =>
-              void saveDate(task.date, saved, "undo", restoreChoice),
+              void saveDate(
+                task.date,
+                saved,
+                action === "skip" ? "undo-skip" : "undo-move",
+                restoreChoice,
+              ),
           },
         },
       );
     } catch (error) {
-      toast.error(action === "undo" ? "撤销失败" : "改期失败", {
+      toast.error(undo ? "撤销失败" : "改期失败", {
         description: error instanceof Error ? error.message : "请稍后重试",
       });
     }
   }
 
+  function canMoveTo(date: string | null) {
+    if (date === null) return !task.repeat;
+    if (!parseLocalDate(date)) return false;
+    if (!task.repeat) return true;
+    return !!nextRepeatDate(
+      makeRepeat(task.repeat.frequency, date),
+      date,
+      today,
+    );
+  }
+
   function pickDate(date: string | null) {
-    if (!reschedule.isPending) void saveDate(date, task, "move");
+    if (!reschedule.isPending && canMoveTo(date)) {
+      void saveDate(date, task, "move");
+    }
   }
 
   const skip = nextDate
-    ? { date: nextDate, onSelect: () => void saveDate(nextDate, task, "skip") }
+    ? {
+        date: nextDate,
+        completedSteps,
+        onSelect: () => void saveDate(nextDate, task, "skip"),
+      }
     : undefined;
   return {
     pickDate,
+    canMoveTo,
     isPending: reschedule.isPending,
+    stepPending,
     dateField: {
       open: !!editing,
       onOpenChange: (open: boolean) => setEditing(open ? current : null),
@@ -91,7 +140,7 @@ function useTaskSchedule(current: Task, today: string, initiallyOpen = false) {
       repeat: task.repeat,
       skip,
       onChange: pickDate,
-      disabled: reschedule.isPending,
+      disabled: reschedule.isPending || stepPending,
       today,
     },
   };
@@ -109,10 +158,12 @@ export const TaskDateAction = memo(function TaskDateAction({
 }) {
   // Lists can contain hundreds of unvisited date buttons. Only mount the
   // popover and its mutation on first use. Keep the trigger for focus return.
+  const stepPending = usePendingStep(task) !== null;
   const [activated, setActivated] = useState(withLabel);
   const trigger = (
     <button
       type="button"
+      disabled={stepPending}
       aria-label={`${withLabel ? "改期下一件事" : "改期"}：${task.title}`}
       title="改期"
       className={`focus-ring inline-flex shrink-0 items-center justify-center rounded-lg transition-smooth hover:bg-secondary hover:text-primary active:scale-95 disabled:opacity-50 ${
@@ -168,14 +219,18 @@ export const TaskScheduleActions = memo(function TaskScheduleActions({
   task,
   today,
 }: { task: Task; today: string }) {
-  const { pickDate, isPending, dateField } = useTaskSchedule(task, today);
+  const { pickDate, canMoveTo, isPending, stepPending, dateField } =
+    useTaskSchedule(task, today);
+  const busy = isPending || stepPending;
   const tomorrow = addDays(today, 1);
+  const todayAllowed = canMoveTo(today);
+  const tomorrowAllowed = canMoveTo(tomorrow);
 
   return (
     <fieldset
       aria-label={`快速安排：${task.title}`}
-      aria-busy={isPending}
-      disabled={isPending}
+      aria-busy={busy}
+      disabled={busy}
       className="col-span-full flex min-w-0 flex-wrap items-center gap-1.5 border-t border-border pt-2.5 md:ml-9"
     >
       <span className="mr-1 inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -191,6 +246,9 @@ export const TaskScheduleActions = memo(function TaskScheduleActions({
       </span>
       <button
         type="button"
+        disabled={!todayAllowed}
+        title={todayAllowed ? undefined : "下一次日期超出可用范围"}
+        aria-label={todayAllowed ? undefined : "今天（下一次日期超出可用范围）"}
         onClick={() => pickDate(today)}
         className={`${actionClass} border-primary/20 bg-primary/10 text-primary hover:border-primary/40 hover:bg-primary/20`}
       >
@@ -198,6 +256,11 @@ export const TaskScheduleActions = memo(function TaskScheduleActions({
       </button>
       <button
         type="button"
+        disabled={!tomorrowAllowed}
+        title={tomorrowAllowed ? undefined : "下一次日期超出可用范围"}
+        aria-label={
+          tomorrowAllowed ? undefined : "明天（下一次日期超出可用范围）"
+        }
         onClick={() => pickDate(tomorrow)}
         className={`${actionClass} ${neutralAction}`}
       >

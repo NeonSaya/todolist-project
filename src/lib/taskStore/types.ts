@@ -2,11 +2,16 @@ import type { BackedUpTask } from "@/lib/taskBackup";
 import type { RepeatRule, Task, TaskFields, TaskId } from "@/types";
 
 export interface TaskDateChange {
-  id: TaskId;
-  expectedDate: TaskFields["date"];
-  expectedRepeat: TaskFields["repeat"];
+  task: Task;
   date: TaskFields["date"];
   repeat: TaskFields["repeat"];
+  stepChange?: "reset" | { restore: TaskFields["steps"] };
+}
+
+export interface TaskStepChange {
+  task: Task;
+  index: number;
+  completed: boolean;
 }
 
 export interface TaskCompletion {
@@ -36,8 +41,9 @@ export interface TaskStore {
   create(fields: TaskFields): Promise<Task>;
   createMany(fields: TaskFields[]): Promise<Task[]>;
   update(id: TaskId, fields: TaskFields, expected: Task): Promise<Task>;
-  /** Updates only the date of an open task when its current date matches. */
+  /** Moves an open task; stepChange resets or restores steps when skipping a recurring task. */
   reschedule?(change: TaskDateChange): Promise<Task>;
+  setStep?(change: TaskStepChange): Promise<Task>;
   restoreBackup?(backup: TaskBackupRestore): Promise<void>;
   /** The local store checks the previous completion inside the write transaction. */
   complete(

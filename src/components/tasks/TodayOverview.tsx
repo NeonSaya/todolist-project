@@ -1,8 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { useSpotlight } from "@/hooks/useSpotlight";
 import { useTaskCompletion } from "@/hooks/useTaskCompletion";
+import { useTaskStep } from "@/hooks/useTaskStep";
+import { stepProgress } from "@/lib/taskSteps";
 import { todayProgress } from "@/lib/tasks";
-import type { Task } from "@/types";
+import type { Task, TaskStep } from "@/types";
 import { Link } from "@tanstack/react-router";
 import {
   Check,
@@ -14,10 +16,17 @@ import {
   NotebookPen,
   Pin,
 } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { SpotlightMeta } from "./SpotlightMeta";
 import { SpotlightPicker } from "./SpotlightPicker";
 import { TaskDateAction } from "./TaskScheduleActions";
+import { StepFeedback, StepProgress } from "./TaskSteps";
 
 interface TodayOverviewProps {
   tasks: Task[];
@@ -224,6 +233,92 @@ function ProgressRing({
   );
 }
 
+function SpotlightSteps({
+  task,
+  steps,
+  blocked,
+}: { task: Task; steps: TaskStep[]; blocked: boolean }) {
+  const { pendingIndex, error, setCompleted } = useTaskStep(task, blocked);
+  const progress = stepProgress(steps);
+  const nextStep = steps[progress.nextIndex];
+  const nextTitleId = useId();
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const moveFocus = useRef(false);
+  const actionRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    // The action stays mounted between steps and disappears after the last one.
+    return () => {
+      moveFocus.current = document.activeElement === button;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!nextStep && moveFocus.current) statusRef.current?.focus();
+    moveFocus.current = false;
+  }, [nextStep]);
+
+  return (
+    <div className="mt-3 min-w-0 space-y-1.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-primary">
+        <span>{nextStep ? "下一步" : "步骤"}</span>
+        <span
+          aria-live="polite"
+          data-ocid="tasks.spotlight.steps.progress"
+          className="font-medium text-muted-foreground"
+        >
+          <StepProgress {...progress} />
+        </span>
+      </div>
+      {nextStep ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-primary/15 bg-card p-1 pl-3 shadow-xs transition-theme">
+          <p
+            id={nextTitleId}
+            data-ocid="tasks.spotlight.steps.next_title"
+            className="min-w-[min(100%,8rem)] flex-1 py-1 text-sm font-medium leading-snug text-foreground [overflow-wrap:anywhere]"
+          >
+            {nextStep.title}
+          </p>
+          <button
+            ref={actionRef}
+            type="button"
+            aria-label="完成此步"
+            aria-describedby={nextTitleId}
+            aria-disabled={blocked || pendingIndex !== null}
+            data-ocid="tasks.spotlight.steps.complete_button"
+            onClick={() => void setCompleted(progress.nextIndex, true)}
+            className="focus-ring ml-auto inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground transition-smooth hover:bg-primary/15 aria-disabled:cursor-wait motion-safe:active:scale-[0.98] md:min-h-8"
+          >
+            {pendingIndex === progress.nextIndex ? (
+              <Loader2
+                className="size-3.5 shrink-0 motion-safe:animate-spin"
+                aria-hidden
+              />
+            ) : (
+              <Check
+                className="size-3.5 shrink-0"
+                strokeWidth={2.5}
+                aria-hidden
+              />
+            )}
+            <span className="[overflow-wrap:anywhere]">完成此步</span>
+          </button>
+        </div>
+      ) : (
+        <p
+          ref={statusRef}
+          tabIndex={-1}
+          data-ocid="tasks.spotlight.steps.success_state"
+          className="focus-ring flex items-start gap-1.5 rounded-lg py-1 text-[13px] font-medium leading-snug text-success [overflow-wrap:anywhere]"
+        >
+          <CheckCircle2 className="mt-px size-3.5 shrink-0" aria-hidden />
+          全部步骤已完成
+        </p>
+      )}
+      <StepFeedback error={error} ocid="tasks.spotlight.steps.error_state" />
+    </div>
+  );
+}
+
 function SpotlightFocus({
   task,
   today,
@@ -241,7 +336,8 @@ function SpotlightFocus({
   onChoose: (next: Task | null) => void;
   onEdit: (task: Task) => void;
 }) {
-  const { done, isPending, changeCompletion } = useTaskCompletion(task);
+  const { done, isPending, stepPending, changeCompletion } =
+    useTaskCompletion(task);
   const overdue = !!task.date && task.date < today && !done;
   const showPicker = candidates.length > 1 || pinned;
   const titleRef = useRef<HTMLButtonElement>(null);
@@ -254,7 +350,9 @@ function SpotlightFocus({
       spineClass={overdue ? "bg-destructive" : "bg-primary"}
       sceneTone="primary"
     >
-      <div className="relative z-10 min-w-0 lg:pr-28 xl:pr-52">
+      <div
+        className={`relative z-10 min-w-0 ${task.steps?.length ? "lg:pr-8 xl:pr-44" : "lg:pr-28 xl:pr-52"}`}
+      >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-primary">
             <Crosshair
@@ -305,6 +403,14 @@ function SpotlightFocus({
               </span>
             </p>
           )}
+          {!!task.steps?.length && (
+            <SpotlightSteps
+              key={task.id.toString()}
+              task={task}
+              steps={task.steps}
+              blocked={isPending || done}
+            />
+          )}
         </div>
       </div>
 
@@ -312,16 +418,20 @@ function SpotlightFocus({
         <Button
           type="button"
           data-ocid="tasks.spotlight.complete_button"
-          disabled={isPending || done}
+          disabled={isPending || stepPending || done}
           onClick={() => void changeCompletion(true)}
           className="h-9 rounded-lg px-3 text-sm font-semibold shadow-xs transition-smooth motion-safe:active:scale-[0.98] xs:px-4"
         >
           {isPending ? (
             <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />
           ) : (
-            <Check className="size-4" strokeWidth={2.5} aria-hidden />
+            <Check
+              className={`size-4 ${task.steps?.length ? "hidden xs:inline" : ""}`}
+              strokeWidth={2.5}
+              aria-hidden
+            />
           )}
-          {done ? "已完成" : "完成"}
+          {done ? "已完成" : task.steps?.length ? "完成任务" : "完成"}
         </Button>
 
         {canReschedule && (
@@ -464,7 +574,7 @@ export function TodayOverview({
       )}
 
       <div className="surface-card flex min-w-0 flex-row flex-wrap items-center gap-x-3.5 gap-y-2.5 px-3.5 py-2.5 transition-theme xs:gap-x-4 xs:px-4 lg:flex-col lg:flex-nowrap lg:items-stretch lg:justify-between lg:gap-3 lg:p-4">
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 lg:flex-1 lg:justify-center">
           <ProgressRing
             percent={progress.percent}
             done={allDone}

@@ -61,6 +61,9 @@ Task section gaps use `space-y-4 md:space-y-5 lg:space-y-6`. Keep 8 px between t
 - Recurring tasks use one row per active series. Show the cadence, current date and next date together. In the seven-day preview, a solid dot marks a saved task and a hollow dot marks an estimate. Opening an estimate edits the current task. Hide repeat controls and navigation for shared ICP lists.
 - Quick add keeps the title, date and submit button visible. Reveal priority, repeat options and notes on focus or when a draft exists. Avoid shifting the target of a click outside the field. On the recurring page, keep the frequency picker reachable even when collapsed and require a choice before saving.
 - Task card: lead with a completion control and the title. Place priority and date beside it where space allows. Give the note one quiet line. Dim completed tasks and strike the title.
+- Task steps use square checks within the parent task. Keep the progress fraction and short bar in the metadata row. Let the user expand the list in place. Completed tasks show a read-only record of their steps. The spotlight offers the first unfinished step separately from completing the task.
+- Step editors wrap long labels, keep a blank row for the next step and support keyboard reordering. On small screens keep the active field clear of the bottom navigation. Give long edit forms a scrollable body with an accessible save action.
+- Smart add switches between many tasks and one task with steps. In steps mode the keyboard shortcut always previews locally. Only the explicit AI action sends a goal for analysis. Keep generated steps editable and unchecked until review.
 - Priority pills: `pill-priority-high|medium|low` (高/中/低); checkbox border `border-priority-*`; dot `bg-priority-*`
 - Date pills: `pill-date-today` 今天, `pill-date-tomorrow` 明天, `pill-date-overdue` 逾期, else `pill-date-neutral` (mono)
 - Row actions: desktop reveal on hover/focus; mobile always visible

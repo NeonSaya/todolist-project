@@ -101,7 +101,7 @@ export function RepeatField({
             required
               ? "h-9 rounded-lg px-2 sm:px-2.5"
               : compact
-                ? "h-8 rounded-full px-2.5"
+                ? "h-8 rounded-full px-2 sm:px-2.5"
                 : "min-h-9 gap-1.5 rounded-full px-3"
           } ${
             errorId
@@ -122,7 +122,10 @@ export function RepeatField({
             {summary ?? (compact ? "重复" : "不重复")}
           </span>
           {!required && (
-            <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden />
+            <ChevronDown
+              className={`size-3 shrink-0 opacity-60 ${compact ? "hidden sm:block" : ""}`}
+              aria-hidden
+            />
           )}
         </button>
       </PopoverTrigger>

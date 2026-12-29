@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
+  type TaskMatch,
   datePillClass,
   dateState,
   formatDateChip,
@@ -21,9 +22,10 @@ interface TaskSearchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tasks: Task[] | undefined;
+  canSteps: boolean;
   loadFailed: boolean;
   today: string;
-  onSelect: (task: Task) => void;
+  onSelect: (task: Task, stepIndex?: number) => void;
 }
 
 const pill = "rounded-full px-2 py-0.5 text-[11px] font-semibold";
@@ -32,6 +34,7 @@ export function TaskSearchDialog({
   open,
   onOpenChange,
   tasks,
+  canSteps,
   loadFailed,
   today,
   onSelect,
@@ -39,17 +42,18 @@ export function TaskSearchDialog({
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
-  const selectedTask = useRef<Task | null>(null);
+  const selectedTask = useRef<TaskMatch | null>(null);
   const matches = useMemo(
     () => searchTasks(tasks ?? [], query),
     [tasks, query],
   );
 
-  function select(task: Task) {
-    selectedTask.current = task;
+  function select(match: TaskMatch) {
+    selectedTask.current = match;
     onOpenChange(false);
   }
 
+  const scope = canSteps ? "标题、备注或步骤" : "标题或备注";
   let message = "搜索范围包括已完成的任务";
   if (!tasks) {
     message = loadFailed ? "暂时无法读取任务清单" : "正在读取任务清单…";
@@ -72,17 +76,17 @@ export function TaskSearchDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const task = selectedTask.current;
+          const match = selectedTask.current;
           selectedTask.current = null;
           setQuery("");
           previousFocus.current?.focus();
-          if (task) onSelect(task);
+          if (match) onSelect(match.task, match.stepIndex);
         }}
       >
         <DialogHeader className="px-4 pb-3 pt-5 text-left sm:px-5">
           <DialogTitle className="font-display text-xl">搜索任务</DialogTitle>
           <DialogDescription className="sr-only">
-            输入关键词查找标题或备注。按回车打开第一项匹配任务。
+            输入关键词查找{scope}。按回车打开第一项匹配任务。
           </DialogDescription>
         </DialogHeader>
         <div className="relative mx-4 sm:mx-5">
@@ -94,8 +98,8 @@ export function TaskSearchDialog({
             ref={input}
             type="search"
             autoComplete="off"
-            aria-label="搜索标题或备注"
-            placeholder="输入标题或备注里的词"
+            aria-label={`搜索${scope}`}
+            placeholder={`搜索${scope}`}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -134,20 +138,22 @@ export function TaskSearchDialog({
             aria-label="搜索结果"
             className="min-h-0 max-h-[min(52dvh,26rem)] space-y-1 overflow-y-auto overscroll-contain border-t border-border px-2 py-2"
           >
-            {matches.map((task) => (
+            {matches.map(({ task, stepIndex }) => (
               <li key={task.id.toString()}>
                 <button
                   type="button"
-                  onClick={() => select(task)}
+                  onClick={() => select({ task, stepIndex })}
                   className="focus-ring flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-smooth hover:bg-secondary focus-visible:ring-inset sm:px-3"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">
                       {task.title}
                     </span>
-                    {task.note && (
+                    {(stepIndex !== undefined || task.note) && (
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {task.note}
+                        {stepIndex !== undefined
+                          ? `第 ${stepIndex + 1} 步 · ${task.steps?.[stepIndex]?.title}`
+                          : task.note}
                       </span>
                     )}
                     <span className="mt-1.5 flex flex-wrap items-center gap-1.5">

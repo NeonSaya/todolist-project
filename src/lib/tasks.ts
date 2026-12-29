@@ -206,23 +206,46 @@ function openThenDone(tasks: Task[]): Task[] {
 
 const normalizeSearch = (text: string) => text.normalize("NFKC").toLowerCase();
 
-export function searchTasks(tasks: readonly Task[], query: string): Task[] {
+export interface TaskMatch {
+  task: Task;
+  /** Focus the matching step when opening this exact task snapshot. */
+  stepIndex?: number;
+}
+
+export function searchTasks(
+  tasks: readonly Task[],
+  query: string,
+): TaskMatch[] {
   const normalized = normalizeSearch(query).trim();
   if (!normalized) return [];
 
   const terms = normalized.split(/\s+/);
   const titleMatches: Task[] = [];
-  const noteMatches: Task[] = [];
+  const detailMatches: Task[] = [];
+  const matchedSteps = new Map<Task, number>();
   for (const task of tasks) {
     const title = normalizeSearch(task.title);
     if (terms.every((term) => title.includes(term))) {
       titleMatches.push(task);
-    } else if (task.note) {
-      const text = `${title} ${normalizeSearch(task.note)}`;
-      if (terms.every((term) => text.includes(term))) noteMatches.push(task);
+      continue;
     }
+    const text = task.note ? `${title} ${normalizeSearch(task.note)}` : title;
+    const remaining = terms.filter((term) => !text.includes(term));
+    if (remaining.length === 0) {
+      detailMatches.push(task);
+      continue;
+    }
+    if (!task.steps?.length) continue;
+    const steps = task.steps.map((step) => normalizeSearch(step.title));
+    if (!remaining.every((term) => steps.some((step) => step.includes(term))))
+      continue;
+    const index = steps.findIndex((step) => step.includes(remaining[0]));
+    matchedSteps.set(task, index);
+    detailMatches.push(task);
   }
-  return [...openThenDone(titleMatches), ...openThenDone(noteMatches)];
+  return [...openThenDone(titleMatches), ...openThenDone(detailMatches)].map(
+    (task) => ({ task, stepIndex: matchedSteps.get(task) }),
+  );
 }
 
 export function filterTasksByView(

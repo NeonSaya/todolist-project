@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { cleanStepDraft } from "@/lib/taskSteps";
 import { CheckCheck, ListPlus, Loader2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SuggestionRow } from "./SuggestionRow";
@@ -10,6 +11,7 @@ interface SuggestionReviewProps {
   source: PreviewSource;
   today: string;
   canRepeat: boolean;
+  canSteps: boolean;
   saving: boolean;
   onChange: (id: string, patch: Partial<EditableSuggestion>) => void;
   onRemove: (id: string) => void;
@@ -24,6 +26,7 @@ export function SuggestionReview({
   source,
   today,
   canRepeat,
+  canSteps,
   saving,
   onChange,
   onRemove,
@@ -36,12 +39,25 @@ export function SuggestionReview({
   const recurring = items.filter(
     (i) => i.checked && i.title.trim() && i.repeat,
   ).length;
+  const stepCount = canSteps
+    ? items.reduce(
+        (sum, i) =>
+          i.checked && i.title.trim()
+            ? sum + cleanStepDraft(i.steps ?? []).length
+            : sum,
+        0,
+      )
+    : 0;
   const allChecked = checkedCount === items.length && items.length > 0;
   const someChecked = checkedCount > 0 && !allChecked;
   const toolbar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    toolbar.current?.scrollIntoView({ block: "nearest" });
+    toolbar.current?.scrollIntoView({
+      block: window.matchMedia("(min-width: 48rem)").matches
+        ? "nearest"
+        : "start",
+    });
   }, []);
 
   return (
@@ -53,27 +69,31 @@ export function SuggestionReview({
     >
       <div
         ref={toolbar}
-        className="surface-glass sticky top-20 z-10 flex scroll-mb-24 flex-wrap items-center gap-3 px-4 py-3 transition-theme md:top-3 md:scroll-mb-4"
+        className="surface-glass static flex scroll-mb-24 scroll-mt-20 flex-wrap items-center gap-x-3 gap-y-2.5 px-[min(16px,3.5vw)] py-[min(12px,3vw)] transition-theme min-[19rem]:sticky min-[19rem]:top-20 min-[19rem]:z-10 md:top-3 md:scroll-mb-4"
       >
         <label
           htmlFor="smart-add-select-all"
-          className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground"
+          className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-sm font-medium text-foreground"
         >
           <Checkbox
             id="smart-add-select-all"
             checked={allChecked ? true : someChecked ? "indeterminate" : false}
             onCheckedChange={() => onToggleAll(!allChecked)}
             data-ocid="smart_add.select_all.checkbox"
-            className="h-5 w-5 rounded-md"
+            className="h-5 w-5 shrink-0 rounded-md"
           />
           全选
         </label>
-        <div className="min-w-0">
+        <div className="min-w-0 break-words">
           <h2
             id="smart-add-review-heading"
             className="text-sm font-semibold text-foreground"
           >
-            {source === "ai" ? "AI 找到" : "预览"}{" "}
+            {source === "ai"
+              ? "AI 找到"
+              : source === "ai-steps"
+                ? "AI 建议"
+                : "预览"}{" "}
             <span className="tabular">{items.length}</span> 条任务
           </h2>
           <p
@@ -89,9 +109,15 @@ export function SuggestionReview({
               <> · 跳过 {items.length - checkedCount} 条</>
             )}
             {recurring > 0 && <> · {recurring} 条重复任务</>}
+            {stepCount > 0 && (
+              <>
+                {" "}
+                · 共 <span className="tabular">{stepCount}</span> 个步骤
+              </>
+            )}
           </p>
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 xs:w-auto xs:max-w-full">
           <Button
             type="button"
             variant="ghost"
@@ -99,7 +125,7 @@ export function SuggestionReview({
             onClick={onDiscard}
             disabled={saving}
             title="丢弃全部建议，粘贴的内容会保留"
-            className="h-11 rounded-lg px-4 text-muted-foreground transition-smooth hover:bg-destructive/10 hover:text-destructive"
+            className="h-auto min-h-11 max-w-full flex-auto gap-[min(8px,2vw)] whitespace-normal rounded-lg px-[min(16px,3.5vw)] py-2 text-center leading-snug text-muted-foreground transition-smooth hover:bg-destructive/10 hover:text-destructive xs:flex-none xs:px-4"
           >
             <X className="h-4 w-4" aria-hidden />
             放弃
@@ -110,7 +136,7 @@ export function SuggestionReview({
             onClick={onConfirm}
             disabled={saving || addable === 0}
             title={addable === 0 ? "请至少勾选一条有标题的任务" : undefined}
-            className="h-11 rounded-xl px-5 font-semibold shadow-xs transition-smooth hover:shadow-subtle active:scale-95"
+            className="h-auto min-h-11 max-w-full flex-auto gap-[min(8px,2vw)] whitespace-normal rounded-xl px-[min(20px,4vw)] py-2 text-center font-semibold leading-snug shadow-xs transition-smooth hover:shadow-subtle active:scale-95 xs:flex-none xs:px-5"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -134,9 +160,11 @@ export function SuggestionReview({
             没有可添加的任务
           </p>
           <p className="max-w-sm text-xs text-muted-foreground">
-            {source === "ai"
+            {source === "ai" || source === "ai-steps"
               ? "补充要做的事，再分析一次。"
-              : "可以粘贴新的清单后重新预览。"}
+              : source === "steps"
+                ? "可以修改标题和步骤后重新预览。"
+                : "可以粘贴新的清单后重新预览。"}
           </p>
         </div>
       ) : (
@@ -148,6 +176,8 @@ export function SuggestionReview({
               index={i + 1}
               today={today}
               canRepeat={canRepeat}
+              canSteps={canSteps}
+              saving={saving}
               onChange={(patch) => onChange(item.id, patch)}
               onRemove={() => onRemove(item.id)}
             />

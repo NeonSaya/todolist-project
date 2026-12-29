@@ -5,62 +5,92 @@ import { SmartAddComposer } from "@/components/smart-add/SmartAddComposer";
 import { SuggestionReview } from "@/components/smart-add/SuggestionReview";
 import {
   type EditableSuggestion,
+  type LocalPreviewMode,
   type PreviewSource,
   toEditable,
 } from "@/components/smart-add/types";
 import { useTaskContext } from "@/components/tasks/taskContext";
 import { useCreateTasks } from "@/hooks/useQueries";
-import { analyzeText } from "@/lib/ai";
+import { analyzeGoal, analyzeText } from "@/lib/ai";
 import { useAiConfig } from "@/lib/aiConfig";
 import { parseTaskLines } from "@/lib/taskLines";
+import { cleanStepDraft, parseTaskWithSteps } from "@/lib/taskSteps";
 import type { TaskFields } from "@/types";
 import { Link } from "@tanstack/react-router";
 import { Settings2, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-// Keep the pasted text while navigating within this tab.
+// Keep the pasted text and preview mode while navigating within this tab.
 let pastedDraft = "";
+let previewModeDraft: LocalPreviewMode = "lines";
+
+interface Preview {
+  source: PreviewSource;
+  items: EditableSuggestion[];
+}
 
 export default function SmartAddPage() {
   const { config, isConfigured } = useAiConfig();
   const createTasks = useCreateTasks();
-  const { today, canRepeat } = useTaskContext();
+  const { today, canRepeat, canSteps } = useTaskContext();
   const [text, setText] = useState(pastedDraft);
+  const [previewMode, setPreviewMode] =
+    useState<LocalPreviewMode>(previewModeDraft);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<{
     source: PreviewSource;
     message: string;
   } | null>(null);
   const [showSetup, setShowSetup] = useState(false);
-  const [review, setReview] = useState<{
-    source: PreviewSource;
-    items: EditableSuggestion[];
-  } | null>(null);
+  const [previews, setPreviews] = useState<
+    Partial<Record<LocalPreviewMode, Preview>>
+  >({});
   const [addedCount, setAddedCount] = useState<number | null>(null);
   const requestRef = useRef(0);
   const busy = analyzing || createTasks.isPending;
+  const activeMode: LocalPreviewMode = canSteps ? previewMode : "lines";
+  const stepsMode = activeMode === "steps";
+  const review = previews[activeMode];
+
+  // Switching modes should never submit the wrong draft or discard its edits.
+  const setReview = (preview: Preview | undefined) =>
+    setPreviews((prev) => ({ ...prev, [activeMode]: preview }));
 
   const changeText = (value: string) => {
     pastedDraft = value;
     setText(value);
     setError(null);
-    setReview(null);
+    setPreviews({});
     setAddedCount(null);
   };
 
+  const changePreviewMode = (mode: LocalPreviewMode) => {
+    previewModeDraft = mode;
+    setPreviewMode(mode);
+    setError(null);
+    setShowSetup(false);
+  };
+
   const handlePreview = () => {
-    if (busy || !text.trim()) return;
+    if (busy || (activeMode === "lines" && !text.trim())) return;
     setShowSetup(false);
     setAddedCount(null);
     setError(null);
     try {
-      setReview({ source: "lines", items: toEditable(parseTaskLines(text)) });
+      const items = stepsMode
+        ? [parseTaskWithSteps(text)]
+        : parseTaskLines(text);
+      setReview({ source: activeMode, items: toEditable(items) });
     } catch (err) {
-      setReview(null);
       setError({
-        source: "lines",
-        message: err instanceof Error ? err.message : "请检查粘贴的任务清单",
+        source: activeMode,
+        message:
+          err instanceof Error
+            ? err.message
+            : activeMode === "steps"
+              ? "请检查任务标题和步骤内容"
+              : "请检查粘贴的任务清单",
       });
     }
   };
@@ -74,17 +104,19 @@ export default function SmartAddPage() {
       return;
     }
     setShowSetup(false);
-    setReview(null);
     setAnalyzing(true);
+    const source = stepsMode ? "ai-steps" : "ai";
     const requestId = ++requestRef.current;
     try {
-      const result = await analyzeText(text, today, config);
+      const result = stepsMode
+        ? [await analyzeGoal(text, today, config)]
+        : await analyzeText(text, today, config);
       if (requestId !== requestRef.current) return;
-      setReview({ source: "ai", items: toEditable(result) });
+      setReview({ source, items: toEditable(result) });
     } catch (err) {
       if (requestId !== requestRef.current) return;
       setError({
-        source: "ai",
+        source,
         message:
           err instanceof Error && err.message
             ? err.message
@@ -98,8 +130,15 @@ export default function SmartAddPage() {
   const updateItems = (
     update: (items: EditableSuggestion[]) => EditableSuggestion[],
   ) => {
-    if (!busy)
-      setReview((prev) => prev && { ...prev, items: update(prev.items) });
+    if (busy) return;
+    setPreviews((prev) => {
+      const current = prev[activeMode];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [activeMode]: { ...current, items: update(current.items) },
+      };
+    });
   };
 
   const updateItem = (id: string, patch: Partial<EditableSuggestion>) =>
@@ -122,12 +161,14 @@ export default function SmartAddPage() {
       priority: s.priority,
       date: s.date,
       repeat: canRepeat ? s.repeat : null,
-      note: s.note?.trim() ? s.note.trim() : null,
+      note: s.note?.trim() || null,
+      steps: canSteps && s.steps ? cleanStepDraft(s.steps) : undefined,
     }));
     createTasks.mutate(payload, {
       onSuccess: () => {
         toast.success(`已添加 ${payload.length} 条任务`);
-        setReview(null);
+        setPreviews({});
+        setError(null);
         setAddedCount(payload.length);
       },
       onError: (err) => {
@@ -140,7 +181,7 @@ export default function SmartAddPage() {
     <section data-ocid="smart_add.page" className="space-y-6 pb-10">
       <header className="animate-fade-up">
         <div className="flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary min-[19rem]:inline-flex">
             <Sparkles className="h-[18px] w-[18px]" aria-hidden />
           </span>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
@@ -148,7 +189,9 @@ export default function SmartAddPage() {
           </h1>
         </div>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          现成的清单可以按行录入。会议纪要和聊天记录可以用 AI 整理成待办。
+          {canSteps
+            ? "把清单按行录入，或把一个目标拆成步骤。"
+            : "现成的清单可以按行录入。会议纪要和聊天记录可以用 AI 整理成待办。"}
         </p>
       </header>
 
@@ -158,7 +201,9 @@ export default function SmartAddPage() {
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 px-1">
-          <p className="text-sm font-semibold text-foreground">粘贴内容</p>
+          <p className="text-sm font-semibold text-foreground">
+            {stepsMode ? "目标或清单" : "粘贴内容"}
+          </p>
           {isConfigured ? (
             <span
               data-ocid="smart_add.ai_status.success_state"
@@ -185,9 +230,12 @@ export default function SmartAddPage() {
         <SmartAddComposer
           text={text}
           onTextChange={changeText}
+          previewMode={activeMode}
+          onPreviewModeChange={changePreviewMode}
+          canSteps={canSteps}
           onPreview={handlePreview}
           onAnalyze={() => void handleAnalyze()}
-          preferAi={isConfigured}
+          preferAi={isConfigured && !stepsMode}
           busy={busy}
           analyzing={analyzing}
           error={error}
@@ -200,20 +248,22 @@ export default function SmartAddPage() {
       )}
 
       {analyzing ? (
-        <AnalyzingState />
+        <AnalyzingState stepsMode={stepsMode} />
       ) : (
         review && (
           <SuggestionReview
+            key={review.source}
             items={review.items}
             source={review.source}
             today={today}
             canRepeat={canRepeat}
+            canSteps={canSteps}
             saving={createTasks.isPending}
             onChange={updateItem}
             onRemove={removeItem}
             onToggleAll={toggleAll}
             onConfirm={handleConfirm}
-            onDiscard={() => setReview(null)}
+            onDiscard={() => setReview(undefined)}
           />
         )
       )}

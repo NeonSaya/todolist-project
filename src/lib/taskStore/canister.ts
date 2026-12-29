@@ -1,3 +1,4 @@
+import { readSteps } from "@/lib/taskSteps";
 import { Priority, type Task, type TaskFields } from "@/types";
 import { Actor, HttpAgent } from "@icp-sdk/core/agent";
 import {
@@ -15,6 +16,9 @@ function optional(value: string | null): [] | [string] {
 
 function encode(fields: TaskFields): TaskInput {
   if (fields.repeat) throw new Error("共享清单暂不支持重复任务");
+  if (readSteps(fields.steps).length) {
+    throw new Error("共享清单暂不支持任务步骤");
+  }
   return {
     title: fields.title,
     priority: { [fields.priority]: null } as TaskInput["priority"],

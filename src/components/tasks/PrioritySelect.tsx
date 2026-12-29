@@ -7,6 +7,7 @@ interface PrioritySelectProps {
   onChange: (value: Priority) => void;
   ocid: string;
   label?: string;
+  compact?: boolean;
 }
 
 /** Segmented 高 / 中 / 低 priority picker. */
@@ -15,6 +16,7 @@ export function PrioritySelect({
   onChange,
   ocid,
   label = "优先级",
+  compact = false,
 }: PrioritySelectProps) {
   return (
     <fieldset
@@ -34,7 +36,9 @@ export function PrioritySelect({
             aria-label={`${meta.label}优先级`}
             data-ocid={`${ocid}.${p}.toggle`}
             onClick={() => onChange(p)}
-            className={`focus-ring inline-flex h-8 min-w-[40px] items-center justify-center gap-[6px] rounded-full px-[12px] text-xs font-semibold transition-smooth active:scale-95 ${
+            className={`focus-ring inline-flex h-8 min-w-[40px] items-center justify-center gap-[6px] rounded-full text-xs font-semibold transition-smooth active:scale-95 ${
+              compact ? "px-[8px] sm:px-[12px]" : "px-[12px]"
+            } ${
               active
                 ? style.active
                 : "text-muted-foreground hover:bg-card hover:text-foreground"

@@ -3,6 +3,13 @@ export type Priority = (typeof Priority)[keyof typeof Priority];
 export type TaskId = bigint;
 export const TASK_TITLE_MAX_LENGTH = 200;
 export const TASK_NOTE_MAX_LENGTH = 1000;
+export const TASK_STEP_MAX_LENGTH = 120;
+export const TASK_STEPS_MAX_COUNT = 30;
+
+export interface TaskStep {
+  title: string;
+  completed: boolean;
+}
 
 export type RepeatFrequency =
   | "daily"
@@ -35,6 +42,7 @@ export interface TaskFields {
   date: string | null;
   note: string | null;
   repeat?: RepeatRule | null;
+  steps?: TaskStep[];
 }
 
 export interface Task extends TaskFields {

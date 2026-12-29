@@ -31,7 +31,7 @@ export function AiSetupPrompt({ onDismiss }: AiSetupPromptProps) {
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             填好接口地址、API Key
-            和模型后，可以返回这里继续分析。现成的清单也可以直接按行预览。
+            和模型后，可以返回这里继续分析。已有清单也可以直接在本地预览。
           </p>
         </div>
         <Link

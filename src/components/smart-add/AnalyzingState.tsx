@@ -3,7 +3,7 @@ import { Sparkles } from "lucide-react";
 const ROWS = ["analyzing-1", "analyzing-2", "analyzing-3"];
 
 /** Quiet progress state while the configured model reviews pasted text. */
-export function AnalyzingState() {
+export function AnalyzingState({ stepsMode }: { stepsMode: boolean }) {
   return (
     <section
       data-ocid="smart_add.loading_state"
@@ -17,10 +17,12 @@ export function AnalyzingState() {
         </span>
         <div>
           <p className="text-sm font-semibold text-foreground">
-            AI 正在阅读并拆分任务
+            {stepsMode ? "AI 正在拆分目标" : "AI 正在阅读并拆分任务"}
           </p>
           <p className="text-xs text-muted-foreground">
-            识别待办、换算日期、判断轻重缓急，通常需要几秒钟…
+            {stepsMode
+              ? "生成的步骤可以逐条修改，确认后才会保存。"
+              : "识别待办、换算日期、判断轻重缓急，通常需要几秒钟…"}
           </p>
         </div>
       </div>

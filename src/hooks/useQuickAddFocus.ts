@@ -55,8 +55,9 @@ export function useQuickAddFocus({
   useEffect(() => {
     if (!pendingNoteFocusRef.current) return;
     pendingNoteFocusRef.current = false;
-    if (showNote) noteInputRef.current?.focus();
-    else inputRef.current?.focus();
+    const target = showNote ? noteInputRef.current : inputRef.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
   }, [showNote, inputRef, noteInputRef]);
 
   const trackOutside = focused || saving;

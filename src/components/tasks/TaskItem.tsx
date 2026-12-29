@@ -10,9 +10,10 @@ import {
 } from "@/lib/tasks";
 import { Priority, type RepeatRule, type Task } from "@/types";
 import { ArrowRight, Check, NotebookPen, Pencil, Trash2 } from "lucide-react";
-import { memo } from "react";
+import { memo, useId, useState } from "react";
 import { RepeatBadge } from "./RepeatBadge";
 import { TaskDateAction, TaskScheduleActions } from "./TaskScheduleActions";
+import { StepHistory, StepList, StepToggle } from "./TaskSteps";
 import { PRIORITY_STYLE } from "./priorityStyles";
 
 interface TaskItemProps {
@@ -29,6 +30,17 @@ interface TaskItemProps {
 
 const chip =
   "tabular inline-flex min-h-[1.1875rem] items-center gap-1 rounded-full py-0.5 text-[0.6875rem] leading-none transition-smooth";
+
+function revealSteps(panel: HTMLDivElement | null) {
+  if (!panel) return;
+  // Keep a short checklist above the mobile bar. For long lists show the
+  // start without scrolling the parent task off the screen.
+  const target =
+    panel.offsetHeight < window.innerHeight / 2
+      ? panel
+      : panel.querySelector("li");
+  target?.scrollIntoView({ block: "nearest" });
+}
 
 function nextScheduleTitle({
   validDate,
@@ -66,7 +78,10 @@ export const TaskItem = memo(function TaskItem({
   onEdit,
   onDelete,
 }: TaskItemProps) {
-  const { done, isPending, changeCompletion } = useTaskCompletion(task);
+  const { done, isPending, stepPending, changeCompletion } =
+    useTaskCompletion(task);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  const panelId = useId();
   const meta = PRIORITY_META[task.priority];
   const style = PRIORITY_STYLE[task.priority];
   const repeat = task.repeat ?? null;
@@ -115,7 +130,7 @@ export const TaskItem = memo(function TaskItem({
         aria-pressed={done}
         aria-label={`${done ? "标记为未完成" : "标记为完成"}：${task.title}`}
         onClick={() => void changeCompletion(!done)}
-        disabled={isPending}
+        disabled={isPending || stepPending}
         className="focus-ring col-start-1 row-start-1 -my-[7px] -ml-1.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-smooth motion-safe:active:scale-90"
       >
         <span
@@ -180,6 +195,16 @@ export const TaskItem = memo(function TaskItem({
           )}
           {!showRecurringDetail && (
             <RepeatBadge repeat={repeat} date={task.date} done={done} />
+          )}
+          {!!task.steps?.length && (
+            <StepToggle
+              task={task}
+              index={index}
+              steps={task.steps}
+              panelId={panelId}
+              expanded={stepsOpen}
+              onToggle={() => setStepsOpen(!stepsOpen)}
+            />
           )}
         </span>
 
@@ -274,6 +299,26 @@ export const TaskItem = memo(function TaskItem({
           <Trash2 className="size-4 md:size-3.5" aria-hidden />
         </button>
       </div>
+
+      {stepsOpen && !!task.steps?.length && (
+        <div
+          id={panelId}
+          ref={revealSteps}
+          data-ocid={`tasks.steps.panel.${index}`}
+          className="col-span-full min-w-0 scroll-mb-[calc(96px+env(safe-area-inset-bottom))] border-t border-border pt-1.5 motion-safe:animate-fade-up xs:col-start-2 xs:col-end-[-1] md:scroll-mb-3 [&_li]:scroll-mb-24 md:[&_li]:scroll-mb-3"
+        >
+          {task.completed || done ? (
+            <StepHistory steps={task.steps} />
+          ) : (
+            <StepList
+              task={task}
+              steps={task.steps}
+              index={index}
+              blocked={isPending}
+            />
+          )}
+        </div>
+      )}
 
       {showScheduleActions && !done && (
         <TaskScheduleActions task={task} today={today} />
