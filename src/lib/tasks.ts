@@ -8,6 +8,7 @@ import {
 export const TASK_VIEWS: readonly TaskView[] = [
   "today",
   "upcoming",
+  "calendar",
   "overdue",
   "inbox",
   "recurring",
@@ -18,6 +19,7 @@ export const TASK_VIEWS: readonly TaskView[] = [
 export const VIEW_LABELS: Record<TaskView, string> = {
   today: "今天",
   upcoming: "即将到来",
+  calendar: "月历",
   overdue: "已逾期",
   inbox: "待安排",
   recurring: "重复任务",
@@ -28,6 +30,7 @@ export const VIEW_LABELS: Record<TaskView, string> = {
 export const VIEW_DESCRIPTIONS: Record<TaskView, string> = {
   today: "专注今天要完成的事",
   upcoming: "按日期提前规划接下来的安排",
+  calendar: "按月查看和安排每天的任务",
   overdue: "过了日期还没完成的任务",
   inbox: "还没定日期的待办，按优先级排列",
   recurring: "完成本次后，自动安排下一次",
@@ -261,6 +264,9 @@ export function filterTasksByView(
       return sortTasks(
         tasks.filter((t) => !t.completed && !!t.date && t.date > today),
       );
+    case "calendar":
+      // The calendar sorts only the tasks in its visible weeks.
+      return tasks.filter((t) => t.date);
     case "overdue":
       return sortTasks(
         tasks.filter((t) => !t.completed && !!t.date && t.date < today),
@@ -302,6 +308,7 @@ export function viewCounts(
   const counts: Record<TaskView, number> = {
     today: 0,
     upcoming: 0,
+    calendar: 0,
     overdue: 0,
     inbox: 0,
     recurring: 0,
@@ -314,6 +321,7 @@ export function viewCounts(
       continue;
     }
     counts.all += 1;
+    if (t.date) counts.calendar += 1;
     if (t.repeat) counts.recurring += 1;
     if (!t.date) counts.inbox += 1;
     else if (t.date === today) counts.today += 1;

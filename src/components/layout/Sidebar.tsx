@@ -9,7 +9,7 @@ import { CountBadge, useNavState } from "./navState";
 import { VIEW_ICONS } from "./viewIcons";
 
 const navItem = (active: boolean) =>
-  `focus-ring group relative flex h-10 items-center gap-3 rounded-lg pl-4 pr-2.5 text-sm transition-smooth active:scale-[0.98] ${
+  `focus-ring group relative flex h-10 items-center gap-3 rounded-lg pl-4 pr-2.5 text-sm transition-smooth active:scale-[0.98] [@media(max-height:51rem)]:h-9 ${
     active
       ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
       : "font-medium text-sidebar-foreground hover:bg-secondary hover:text-foreground"
@@ -48,7 +48,7 @@ export function Sidebar({
   return (
     <aside
       data-ocid="nav.sidebar.panel"
-      className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar px-4 py-6 transition-theme md:flex"
+      className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar px-4 py-6 transition-theme md:flex [@media(max-height:51rem)]:py-3"
     >
       <div className="px-2">
         <Brand />
@@ -60,7 +60,7 @@ export function Sidebar({
         aria-keyshortcuts="Control+K Meta+K"
         data-ocid="nav.search.button"
         onClick={onSearch}
-        className="focus-ring mt-6 flex h-11 shrink-0 items-center gap-2.5 rounded-xl border border-sidebar-border bg-card px-3 text-left text-sm font-medium text-muted-foreground transition-smooth hover:border-primary/30 hover:text-foreground motion-safe:active:scale-[0.98]"
+        className="focus-ring mt-6 flex h-11 shrink-0 items-center gap-2.5 rounded-xl border border-sidebar-border bg-card px-3 text-left text-sm font-medium text-muted-foreground transition-smooth hover:border-primary/30 hover:text-foreground motion-safe:active:scale-[0.98] [@media(max-height:51rem)]:mt-3"
       >
         <Search className="size-4 shrink-0 text-primary" aria-hidden />
         搜索任务
@@ -72,7 +72,10 @@ export function Sidebar({
         </kbd>
       </button>
 
-      <nav aria-label="任务视图" className="mt-5 flex flex-col gap-0.5">
+      <nav
+        aria-label="任务视图"
+        className="mt-5 flex flex-col gap-0.5 [@media(max-height:51rem)]:mt-3"
+      >
         <SectionLabel>视图</SectionLabel>
         {TASK_VIEWS.map((view) => {
           if (view === "recurring" && !canRepeat) return null;
@@ -104,7 +107,7 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="mt-6 border-t border-sidebar-border pt-5">
+      <div className="mb-3 mt-6 border-t border-sidebar-border pt-5 [@media(max-height:51rem)]:mt-3 [@media(max-height:51rem)]:pt-3">
         <SectionLabel>录入</SectionLabel>
         <Link
           to="/smart-add"
@@ -130,7 +133,7 @@ export function Sidebar({
         </Link>
       </div>
 
-      <div className="mt-auto space-y-3 border-t border-sidebar-border pt-4">
+      <div className="mt-auto space-y-3 border-t border-sidebar-border pt-4 [@media(max-height:51rem)]:space-y-2 [@media(max-height:51rem)]:pt-2">
         <Link
           to="/settings"
           data-ocid="nav.settings.link"

@@ -62,7 +62,7 @@ function buildGroups(
       };
     });
   }
-  if (view === "today" || view === "all") {
+  if (view === "today" || view === "all" || view === "calendar") {
     return [
       {
         key: "open",
@@ -123,7 +123,9 @@ export function TaskList({
               task={task}
               index={position}
               today={today}
-              showDate={view !== "upcoming" && view !== "today"}
+              showDate={
+                view !== "upcoming" && view !== "today" && view !== "calendar"
+              }
               recurringView={view === "recurring"}
               showScheduleActions={showScheduleActions}
               canReschedule={canReschedule}

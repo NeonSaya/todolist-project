@@ -1,3 +1,10 @@
+import {
+  CalendarDayHeader,
+  CalendarEmpty,
+  CalendarProjections,
+  MonthSummary,
+} from "@/components/tasks/CalendarAgenda";
+import { MonthGrid } from "@/components/tasks/MonthGrid";
 import { QuickAddForm } from "@/components/tasks/QuickAddForm";
 import { RecurringOverview } from "@/components/tasks/RecurringOverview";
 import { TaskList } from "@/components/tasks/TaskList";
@@ -10,6 +17,7 @@ import { TodayOverview } from "@/components/tasks/TodayOverview";
 import { UpcomingSchedule } from "@/components/tasks/UpcomingSchedule";
 import { useTaskContext } from "@/components/tasks/taskContext";
 import { useListTasks } from "@/hooks/useQueries";
+import { type CalendarMonth, buildCalendarMonth } from "@/lib/taskCalendar";
 import { type TaskSearch, upcomingSchedule } from "@/lib/taskSchedule";
 import {
   VIEW_DESCRIPTIONS,
@@ -19,20 +27,24 @@ import {
 } from "@/lib/tasks";
 import type { TaskView } from "@/types";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Inbox } from "lucide-react";
+import { CalendarDays, ChevronRight, Inbox } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 function PageHeader({
   view,
   today,
   count,
   inboxCount,
+  month,
+  calendarLink,
 }: {
   view: TaskView;
   today: string;
   count: number | null;
   inboxCount?: number;
+  month?: CalendarMonth;
+  calendarLink?: { day?: string };
 }) {
   return (
     <header
@@ -53,13 +65,18 @@ function PageHeader({
             </time>
           )}
         </div>
-        {view !== "today" && view !== "upcoming" && view !== "recurring" && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {VIEW_DESCRIPTIONS[view]}
-          </p>
-        )}
+        {view !== "today" &&
+          view !== "upcoming" &&
+          view !== "recurring" &&
+          view !== "calendar" && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {VIEW_DESCRIPTIONS[view]}
+            </p>
+          )}
       </div>
-      {inboxCount !== undefined ? (
+      {month ? (
+        <MonthSummary month={month} />
+      ) : inboxCount !== undefined ? (
         <Link
           to="/"
           search={{ view: "inbox" }}
@@ -81,16 +98,29 @@ function PageHeader({
         </Link>
       ) : (
         count !== null && (
-          <span
-            data-ocid="tasks.header.count"
-            className={`tabular inline-flex h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold transition-theme ${
-              view === "overdue" && count > 0
-                ? "pill-date-overdue"
-                : "border border-border bg-card text-secondary-foreground shadow-xs"
-            }`}
-          >
-            {count} 项
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-ocid="tasks.header.count"
+              className={`tabular inline-flex h-7 shrink-0 items-center rounded-full px-3 text-xs font-semibold transition-theme ${
+                view === "overdue" && count > 0
+                  ? "pill-date-overdue"
+                  : "border border-border bg-card text-secondary-foreground shadow-xs"
+              }`}
+            >
+              {count} 项
+            </span>
+            {calendarLink && (
+              <Link
+                to="/"
+                search={{ view: "calendar", ...calendarLink }}
+                data-ocid="tasks.header.calendar.link"
+                className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-[13px] font-medium shadow-xs transition-smooth hover:border-primary/30 hover:bg-secondary hover:text-primary motion-safe:active:scale-[0.98] sm:text-sm"
+              >
+                <CalendarDays className="size-4 text-primary" aria-hidden />
+                {view === "inbox" ? "去月历排期" : "月历"}
+              </Link>
+            )}
+          </div>
         )
       )}
     </header>
@@ -106,12 +136,23 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
     refetch,
     isFetching,
   } = useListTasks();
-  const { tasks, canReschedule, canRepeat } = list ?? {};
+  const { tasks, canReschedule, canRepeat, canPlanInbox } = list ?? {};
   const { today, counts, edit, remove, canSteps } = useTaskContext();
   const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
   const [addRequest, setAddRequest] = useState(0);
+  const selectCalendarDay = useCallback(
+    (target: string, replace = false) => {
+      void navigate({
+        to: "/",
+        search: { view: "calendar", day: target },
+        resetScroll: false,
+        replace,
+      });
+    },
+    [navigate],
+  );
 
   const viewTasks = useMemo(
     () => filterTasksByView(tasks ?? [], view, today),
@@ -121,9 +162,20 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
     () => (view === "upcoming" ? upcomingSchedule(today, day, week) : null),
     [view, today, day, week],
   );
-  const selectedDay = schedule?.selectedDay;
+  const selectedDay =
+    view === "calendar" ? (day ?? today) : schedule?.selectedDay;
+  const monthKey = view === "calendar" ? selectedDay?.slice(0, 7) : undefined;
+  const month = useMemo(
+    () =>
+      monthKey
+        ? buildCalendarMonth(viewTasks, `${monthKey}-01`, today)
+        : undefined,
+    [monthKey, viewTasks, today],
+  );
+  const calendarDay = month?.days.find((entry) => entry?.day === selectedDay);
   const selectedWeek = schedule?.weekSelected ? schedule.days[0] : undefined;
   const visibleTasks = useMemo(() => {
+    if (calendarDay) return [...calendarDay.open, ...calendarDay.completed];
     if (selectedDay)
       return viewTasks.filter((task) => task.date === selectedDay);
     if (schedule?.weekSelected) {
@@ -132,7 +184,7 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
       );
     }
     return viewTasks;
-  }, [schedule, selectedDay, viewTasks]);
+  }, [calendarDay, schedule, selectedDay, viewTasks]);
 
   if (isError && !tasks) {
     return (
@@ -193,6 +245,14 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
         today={today}
         count={visibleTasks.length}
         inboxCount={view === "today" ? counts.inbox : undefined}
+        month={month}
+        calendarLink={
+          schedule
+            ? { day: selectedDay ?? selectedWeek }
+            : view === "inbox" && canPlanInbox && counts.inbox
+              ? {}
+              : undefined
+        }
       />
 
       {view === "today" && (
@@ -217,45 +277,99 @@ export default function TasksPage({ view, day, week }: TaskSearch) {
         />
       )}
 
-      <QuickAddForm
-        view={view}
-        canRepeat={!!canRepeat}
-        canSteps={canSteps}
-        today={today}
-        selectedDay={selectedDay}
-        defaultDay={selectedWeek}
-        addRequest={addRequest}
-        inputRef={inputRef}
-      />
+      {/* Keep one draft mounted as the user switches views or dates. */}
+      <div
+        className={
+          month
+            ? "grid items-start gap-3.5 sm:gap-5 min-[70rem]:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] xl:gap-7"
+            : undefined
+        }
+      >
+        {month && calendarDay && (
+          <div className="min-w-0 min-[70rem]:sticky min-[70rem]:top-6">
+            <MonthGrid
+              month={month}
+              today={today}
+              selectedDay={calendarDay.day}
+              onSelect={selectCalendarDay}
+            />
+          </div>
+        )}
+        <div
+          data-ocid={month ? "tasks.calendar.agenda" : undefined}
+          className={
+            month
+              ? "min-w-0 space-y-3 sm:space-y-4"
+              : "space-y-4 md:space-y-5 lg:space-y-6"
+          }
+        >
+          {calendarDay && (
+            <CalendarDayHeader
+              entry={calendarDay}
+              today={today}
+              tasks={tasks}
+              canPlan={!!canPlanInbox}
+            />
+          )}
+          <QuickAddForm
+            view={view}
+            canRepeat={!!canRepeat}
+            canSteps={canSteps}
+            today={today}
+            selectedDay={selectedDay}
+            defaultDay={selectedWeek}
+            addRequest={addRequest}
+            inputRef={inputRef}
+          />
 
-      {view !== "today" && view !== "recurring" && visibleTasks.length === 0 ? (
-        <TasksEmpty
-          key={view}
-          view={view}
-          today={today}
-          day={selectedDay}
-          week={selectedWeek}
-          onFocusAdd={focusAdd}
-        />
-      ) : (
-        visibleTasks.length > 0 && (
-          <section aria-label={`${VIEW_LABELS[view]}任务`}>
-            <TaskList
+          {view !== "today" &&
+          view !== "recurring" &&
+          view !== "calendar" &&
+          visibleTasks.length === 0 ? (
+            <TasksEmpty
               key={view}
-              tasks={visibleTasks}
               view={view}
               today={today}
-              canReschedule={!!canReschedule}
-              onAddForDay={addForDay}
-              showScheduleActions={Boolean(
-                canReschedule && (view === "overdue" || view === "inbox"),
-              )}
-              onEdit={edit}
-              onDelete={remove}
+              day={selectedDay}
+              week={selectedWeek}
+              onFocusAdd={focusAdd}
             />
-          </section>
-        )
-      )}
+          ) : (
+            visibleTasks.length > 0 && (
+              <section aria-label={`${VIEW_LABELS[view]}任务`}>
+                <TaskList
+                  key={calendarDay?.day ?? view}
+                  tasks={visibleTasks}
+                  view={view}
+                  today={today}
+                  canReschedule={!!canReschedule}
+                  onAddForDay={addForDay}
+                  showScheduleActions={Boolean(
+                    canReschedule && (view === "overdue" || view === "inbox"),
+                  )}
+                  onEdit={edit}
+                  onDelete={remove}
+                />
+              </section>
+            )
+          )}
+          {calendarDay &&
+            (visibleTasks.length || calendarDay.projected.length ? (
+              <CalendarProjections
+                entry={calendarDay}
+                today={today}
+                onEdit={edit}
+              />
+            ) : (
+              <CalendarEmpty
+                entry={calendarDay}
+                tasks={viewTasks}
+                today={today}
+                onFocusAdd={focusAdd}
+              />
+            ))}
+        </div>
+      </div>
     </section>
   );
 }

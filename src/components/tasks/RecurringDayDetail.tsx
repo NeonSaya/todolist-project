@@ -25,7 +25,7 @@ interface RecurringDayDetailProps {
   onClose: () => void;
 }
 
-function DetailRow({
+export function RecurringDetailRow({
   task,
   projected,
   heading,
@@ -218,7 +218,7 @@ export function RecurringDayDetail({
               </div>
               <ul className="space-y-1.5">
                 {s.items.map((task) => (
-                  <DetailRow
+                  <RecurringDetailRow
                     key={task.id.toString()}
                     task={task}
                     projected={s.projected}

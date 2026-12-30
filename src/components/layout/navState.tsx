@@ -27,7 +27,7 @@ export function CountBadge({
   count,
   active,
 }: { view: TaskView; count: number; active: boolean }) {
-  if (count === 0 || view === "completed") return null;
+  if (count === 0 || view === "completed" || view === "calendar") return null;
   return (
     <span
       className={`tabular ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold transition-theme ${countTone(view, active)}`}

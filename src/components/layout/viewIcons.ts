@@ -1,5 +1,6 @@
 import type { TaskView } from "@/types";
 import {
+  Calendar,
   CalendarDays,
   CalendarRange,
   CircleAlert,
@@ -11,8 +12,9 @@ import {
 } from "lucide-react";
 
 export const VIEW_ICONS: Record<TaskView, LucideIcon> = {
-  today: CalendarDays,
+  today: Calendar,
   upcoming: CalendarRange,
+  calendar: CalendarDays,
   overdue: CircleAlert,
   inbox: Inbox,
   recurring: Repeat2,

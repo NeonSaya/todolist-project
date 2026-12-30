@@ -14,6 +14,19 @@ export interface TaskStepChange {
   completed: boolean;
 }
 
+export interface InboxPlan {
+  tasks: readonly Task[];
+  /** Null undoes scheduling using the snapshots returned by the write. */
+  date: string | null;
+}
+
+export class InboxPlanConflictError extends Error {
+  constructor(message = "所选任务已更改，请核对当前清单后重试") {
+    super(message);
+    this.name = "InboxPlanConflictError";
+  }
+}
+
 export interface TaskCompletion {
   task: Task;
   /** Keep the original rule for undo even if the next occurrence is the last. */
@@ -43,6 +56,8 @@ export interface TaskStore {
   update(id: TaskId, fields: TaskFields, expected: Task): Promise<Task>;
   /** Moves an open task; stepChange resets or restores steps when skipping a recurring task. */
   reschedule?(change: TaskDateChange): Promise<Task>;
+  /** Applies the batch atomically and returns saved snapshots in input order. */
+  planInbox?(plan: InboxPlan): Promise<Task[]>;
   setStep?(change: TaskStepChange): Promise<Task>;
   restoreBackup?(backup: TaskBackupRestore): Promise<void>;
   /** The local store checks the previous completion inside the write transaction. */

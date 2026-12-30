@@ -21,15 +21,22 @@ const tasksRoute = createRoute({
   path: "/",
   validateSearch: (search: Record<string, unknown>): TaskSearch => {
     const view = isTaskView(search.view) ? search.view : "today";
-    const result: TaskSearch = { view };
-    if (view === "upcoming") {
-      for (const key of ["day", "week"] as const) {
-        const date = search[key];
-        if (typeof date === "string" && parseLocalDate(date))
-          result[key] = date;
-      }
-    }
-    return result;
+    const { day, week } = search;
+    // The router merges these values over the original query. Explicitly
+    // clear invalid dates so a malformed link cannot seed the add form.
+    return {
+      view,
+      day:
+        (view === "upcoming" || view === "calendar") &&
+        typeof day === "string" &&
+        parseLocalDate(day)
+          ? day
+          : undefined,
+      week:
+        view === "upcoming" && typeof week === "string" && parseLocalDate(week)
+          ? week
+          : undefined,
+    };
   },
   component: function TasksRouteView() {
     return <TasksPage {...tasksRoute.useSearch()} />;

@@ -187,6 +187,24 @@ for (const { name, width, height, mobile } of VIEWPORTS) {
     await expect(editDialog).toBeHidden();
     await expect(list).toContainText(EDITED_TITLE);
 
+    if (mobile) await page.getByTestId("nav.tab.more.dropdown_menu").click();
+    await page
+      .getByTestId(mobile ? "nav.more.calendar.link" : "nav.view.calendar.link")
+      .click();
+    await expect(page.getByTestId("tasks.calendar.agenda")).toContainText(
+      EDITED_TITLE,
+    );
+    await expect(page.getByTestId("tasks.calendar.plan.trigger")).toHaveCount(
+      0,
+    );
+    await expect(page.getByTestId("tasks.calendar.projected")).toHaveCount(0);
+    await page.getByTestId("tasks.calendar.day.2026-12-02").click();
+    await expect(page.getByTestId("tasks.calendar.empty")).toBeVisible();
+    await addInput.fill("和同事确认时间");
+    await addInput.press("Enter");
+    await expect(list).toContainText("和同事确认时间");
+    await expect(list.getByRole("button", { name: /^改期/ })).toHaveCount(0);
+
     await page
       .getByTestId(mobile ? "nav.tab.smart_add.link" : "nav.smart_add.link")
       .click();
@@ -248,13 +266,18 @@ for (const { name, width, height, mobile } of VIEWPORTS) {
     expect(writes.map((entry) => entry.op)).toEqual([
       "create",
       "update",
+      "create",
       "createMany",
     ]);
     expect(writes[0].fields.map((item) => item.title)).toEqual([
       QUICK_ADD_TITLE,
     ]);
     expect(writes[1].fields.map((item) => item.title)).toEqual([EDITED_TITLE]);
-    expect(writes[2].fields.map((item) => item.title)).toEqual(BATCH_TITLES);
+    expect(writes[2].fields[0]).toMatchObject({
+      title: "和同事确认时间",
+      date: "2026-12-02",
+    });
+    expect(writes[3].fields.map((item) => item.title)).toEqual(BATCH_TITLES);
     for (const write of writes) {
       expect(write.canisterId).toBe(CANISTER_ID);
       for (const fields of write.fields) {

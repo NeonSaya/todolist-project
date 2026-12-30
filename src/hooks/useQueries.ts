@@ -1,5 +1,6 @@
 import { getTaskStore } from "@/lib/taskStore";
 import type {
+  InboxPlan,
   TaskBackupRestore,
   TaskCompletion,
   TaskDateChange,
@@ -22,6 +23,7 @@ const taskList = queryOptions({
     return {
       tasks: await store.list(todayString()),
       canReschedule: typeof store.reschedule === "function",
+      canPlanInbox: typeof store.planInbox === "function",
       canBackUp: typeof store.restoreBackup === "function",
       canRepeat: !!store.supportsRepeat,
       canSteps: typeof store.setStep === "function",
@@ -66,6 +68,13 @@ export function useRescheduleTask() {
   return useTaskMutation((store, change: TaskDateChange) => {
     if (!store.reschedule) throw new Error("请在任务编辑器里调整日期");
     return store.reschedule(change);
+  });
+}
+
+export function usePlanInbox() {
+  return useTaskMutation((store, plan: InboxPlan) => {
+    if (!store.planInbox) throw new Error("共享清单暂不支持批量排期");
+    return store.planInbox(plan);
   });
 }
 

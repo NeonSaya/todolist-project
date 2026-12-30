@@ -19,7 +19,13 @@ const SHORT_LABELS = {
   overdue: "逾期",
 };
 
-const MORE_VIEWS = ["inbox", "recurring", "all", "completed"] as const;
+const MORE_VIEWS = [
+  "calendar",
+  "inbox",
+  "recurring",
+  "all",
+  "completed",
+] as const;
 
 const tabBase =
   "focus-ring flex min-h-[56px] flex-col items-center justify-center gap-[4px] rounded-xl text-[11px] transition-smooth active:scale-95";
@@ -154,7 +160,7 @@ export function MobileBottomNav({
           align="end"
           side="top"
           sideOffset={10}
-          className="w-48 max-w-[calc(100vw-24px)] rounded-xl p-1.5 shadow-float"
+          className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-48 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl p-1.5 shadow-float"
         >
           {MORE_VIEWS.map((view) => {
             if (view === "recurring" && !canRepeat) return null;
@@ -174,11 +180,13 @@ export function MobileBottomNav({
                     aria-hidden
                   />
                   <span>{VIEW_LABELS[view]}</span>
-                  {counts[view] > 0 && view !== "completed" && (
-                    <span className="tabular ml-auto font-mono text-xs text-muted-foreground">
-                      {counts[view]}
-                    </span>
-                  )}
+                  {counts[view] > 0 &&
+                    view !== "completed" &&
+                    view !== "calendar" && (
+                      <span className="tabular ml-auto font-mono text-xs text-muted-foreground">
+                        {counts[view]}
+                      </span>
+                    )}
                 </Link>
               </DropdownMenuItem>
             );

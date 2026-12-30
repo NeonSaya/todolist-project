@@ -143,8 +143,11 @@ function DateChoices({
   jumping: boolean;
   pick: (date: string | null) => void;
 }) {
-  const [draft, setDraft] = useState(value ?? "");
-  const [edited, setEdited] = useState(false);
+  // Until the user types, follow the selected day across history and midnight.
+  // An explicit empty string is a draft too, not a request to restore the date.
+  const [editedDate, setEditedDate] = useState<string>();
+  const edited = editedDate !== undefined;
+  const draft = editedDate ?? value ?? "";
   const inputId = useId();
   const allowClear = !repeat;
   const tomorrow = addDays(today, 1);
@@ -252,15 +255,12 @@ function DateChoices({
           max="9999-12-31"
           value={draft}
           aria-invalid={edited && !validDraft}
-          onChange={(e) => {
-            setEdited(true);
-            setDraft(e.target.value);
-          }}
+          onChange={(e) => setEditedDate(e.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
             if (validDraft) pick(draft);
-            else setEdited(true);
+            else setEditedDate(draft);
           }}
           className="focus-ring tabular h-10 w-full min-w-0 rounded-xl border border-input bg-card px-3 font-mono text-sm text-foreground transition-smooth"
         />

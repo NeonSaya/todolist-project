@@ -1,6 +1,6 @@
 [package]
 name = "shixu"
-version = "0.7.0"
+version = "0.8.0"
 description = "拾序待办清单"
 edition = "2021"
 

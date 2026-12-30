@@ -29,6 +29,7 @@ export interface RepeatRule {
 export type TaskView =
   | "today"
   | "upcoming"
+  | "calendar"
   | "overdue"
   | "inbox"
   | "recurring"

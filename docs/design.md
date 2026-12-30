@@ -46,7 +46,7 @@ Canvas → `surface-card` (subtle border and shadow-card) → hover `shadow-elev
 | Sidebar (desktop)   | `bg-sidebar`         | `border-r` | logo + 拾序 + tagline; views w/ counts; 智能添加, AI 设置; theme toggle at bottom |
 | Top bar (mobile)    | `surface-bar` sticky | `border-b` | logo, page title, theme toggle icon button                              |
 | Content             | `bg-background`      | —          | max-w-5xl, task header, focus or schedule, quick add, list groups |
-| Bottom nav (mobile) | `surface-bar`        | `border-t` | 今天 / 即将 / 智能添加 / 逾期 / 更多. 更多 holds 待安排, 重复任务, 全部, 已完成 and 设置. |
+| Bottom nav (mobile) | `surface-bar`        | `border-t` | 今天 / 即将 / 智能添加 / 逾期 / 更多. 更多 holds 月历, 待安排, 重复任务, 全部, 已完成 and 设置. |
 
 ## Spacing & Rhythm
 
@@ -58,6 +58,8 @@ Task section gaps use `space-y-4 md:space-y-5 lg:space-y-6`. Keep 8 px between t
 - Nav item: active `bg-sidebar-accent text-sidebar-accent-foreground font-semibold` + 2px primary left bar; count pill `bg-secondary tabular`; overdue count `pill-date-overdue`
 - Today: lead with 下一件事. A quiet jade landscape echoes the stepped logo. Keep 完成, 改期 and 换一项 close to the task title. Only show 改期 for a store with atomic date updates. The adjacent progress card counts today's tasks only. The separate 逾期 count opens the overdue list. Stack focus and progress on small screens.
 - Upcoming: keep seven days in one row at normal text sizes. Mark high-priority work with a red dot and other work with jade. The date range opens a date picker. The selected day or week, group headers, counts and quick-add default should stay in sync.
+- 月历 pairs a Monday-first month with the selected day's agenda. Place the agenda below the grid on narrow screens. Use a jade fill for selection, an outline for today and quieter adjacent months. Up to three solid dots show pending work, a short line indicates completed work only and a hollow dot marks repeat estimates. Exclude estimates and adjacent dates from the monthly totals.
+- Keep the calendar keyboard selection, URL, quick-add date and day heading in sync. Keep the target day and selected task snapshots stable while the inbox planner is open. Search within the unplanned list, review selections across searches and commit or undo the batch together. Keep the list scrollable between the date and submit action.
 - Recurring tasks use one row per active series. Show the cadence, current date and next date together. In the seven-day preview, a solid dot marks a saved task and a hollow dot marks an estimate. Opening an estimate edits the current task. Hide repeat controls and navigation for shared ICP lists.
 - Quick add keeps the title, date and submit button visible. Reveal priority, repeat options and notes on focus or when a draft exists. Avoid shifting the target of a click outside the field. On the recurring page, keep the frequency picker reachable even when collapsed and require a choice before saving.
 - Task card: lead with a completion control and the title. Place priority and date beside it where space allows. Give the note one quiet line. Dim completed tasks and strike the title.

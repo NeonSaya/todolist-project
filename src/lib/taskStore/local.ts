@@ -4,12 +4,19 @@ import {
   nextRepeatDate,
   sameRepeat,
 } from "@/lib/repeat";
+import { sameSteps, sameTask } from "@/lib/taskSnapshot";
 import { readSteps } from "@/lib/taskSteps";
 import { addDays, parseLocalDate, todayString } from "@/lib/tasks";
 import { Priority, type Task, type TaskFields } from "@/types";
-import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import {
+  type DBSchema,
+  type IDBPDatabase,
+  type IDBPTransaction,
+  openDB,
+} from "idb";
 import {
   BackupConflictError,
+  InboxPlanConflictError,
   TASK_NOT_FOUND,
   type TaskCompletion,
   type TaskStore,
@@ -123,17 +130,20 @@ async function change<T>(
   update: (list: TaskList) => T,
   seedDate?: string,
 ): Promise<T> {
-  const db = await getDatabase();
-  const transaction = db.transaction("lists", "readwrite", {
-    durability: "strict",
-  });
+  let transaction:
+    | IDBPTransaction<Database, ["lists"], "readwrite">
+    | undefined;
   try {
+    const db = await getDatabase();
+    transaction = db.transaction("lists", "readwrite", {
+      durability: "strict",
+    });
     const list = (await transaction.store.get(LIST)) ?? newList(seedDate);
     const result = update(list);
     await Promise.all([transaction.store.put(list, LIST), transaction.done]);
     return result;
   } catch (error) {
-    await transaction.done.catch(() => {});
+    await transaction?.done.catch(() => {});
     if (error instanceof DOMException) {
       throw new Error(
         error.name === "QuotaExceededError"
@@ -149,34 +159,6 @@ function findTask(list: TaskList, id: Task["id"]): Task {
   const task = list.tasks.find((item) => item.id === id);
   if (!task) throw new Error(TASK_NOT_FOUND);
   return task;
-}
-
-function sameSteps(a: TaskFields["steps"], b: TaskFields["steps"]): boolean {
-  const left = a ?? [];
-  const right = b ?? [];
-  return (
-    left.length === right.length &&
-    left.every(
-      (step, index) =>
-        step.title === right[index].title &&
-        step.completed === right[index].completed,
-    )
-  );
-}
-
-function sameTask(task: Task, expected: Task): boolean {
-  return (
-    task.id === expected.id &&
-    task.title === expected.title &&
-    task.priority === expected.priority &&
-    task.date === expected.date &&
-    sameRepeat(task.repeat, expected.repeat) &&
-    task.note === expected.note &&
-    task.completed === expected.completed &&
-    task.createdAt === expected.createdAt &&
-    task.completedAt === expected.completedAt &&
-    sameSteps(task.steps, expected.steps)
-  );
 }
 
 function resetSteps(steps: TaskFields["steps"]): TaskFields["steps"] {
@@ -290,6 +272,45 @@ export const localTaskStore: TaskStore = {
             : readSteps(stepChange.restore);
       }
       return task;
+    });
+  },
+  async planInbox({ tasks, date }) {
+    if (!tasks.length) throw new Error("请至少选择一项任务");
+    validateDate(date);
+    const selectedIds = new Set(tasks.map((task) => task.id));
+    if (selectedIds.size !== tasks.length) {
+      throw new Error("所选任务中有重复项，请重新选择");
+    }
+
+    const expectedDate = date === null ? tasks[0].date : null;
+    const invalidUndoDate =
+      date === null && (expectedDate === null || !parseLocalDate(expectedDate));
+    return change((list) => {
+      const selected = new Map<Task["id"], Task>();
+      for (const task of list.tasks) {
+        if (selectedIds.has(task.id)) selected.set(task.id, task);
+      }
+      const saved = tasks.map((expected) => {
+        const task = selected.get(expected.id);
+        if (!task || !sameTask(task, expected)) {
+          throw new InboxPlanConflictError();
+        }
+        if (
+          task.completed ||
+          task.repeat != null ||
+          task.date !== expectedDate ||
+          invalidUndoDate
+        ) {
+          throw new InboxPlanConflictError(
+            date === null
+              ? "只能撤销安排在同一天且尚未完成的非重复任务"
+              : "批量排期要求任务尚未完成、没有日期且未设置重复",
+          );
+        }
+        return task;
+      });
+      for (const task of saved) task.date = date;
+      return saved;
     });
   },
   async restoreBackup({ tasks, expectedTasks }) {
